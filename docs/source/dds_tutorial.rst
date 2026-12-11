@@ -16,4 +16,5 @@ This tutorial is also available as a Jupyter notebook. You can view it directly 
    dds_manifolds
    dds_escape
    dds_billiards
+   dds_non_autonomous
    dds_transport

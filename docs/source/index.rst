@@ -141,6 +141,7 @@ See :doc:`citation` for citation formats.
    api/cds
    api/hs
    api/billiards
+   api/non_autonomous
    api/basin_metrics
    api/time_series_metrics
    api/plot_styler
