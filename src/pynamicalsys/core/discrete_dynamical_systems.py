@@ -676,6 +676,11 @@ class DiscreteDynamicalSystem:
                 "Must specify either a model name or custom mapping function with its dimension and parameters or number of paramters."
             )
 
+        # Number of leading coordinates that deviation vectors can have. A
+        # subclass that adds a coordinate to the state sets it to the original
+        # dimension.
+        self._tangent_dimension: int = self.__system_dimension
+
     @classmethod
     def available_models(cls) -> List[str]:
         """Return a list of available models."""
@@ -3765,6 +3770,11 @@ class DiscreteDynamicalSystem:
         Notes
         -----
         - Sample times are automatically sorted and deduplicated.
+        - Iteration `n` contributes the Jacobian at `u_n`, so the first one is
+          evaluated at the initial condition (after the transient, if any). If
+          the Jacobian is singular there, such as at `x = 0.5` in the logistic
+          map, an exponent can be `-inf`. Discard one iteration with
+          `transient_time=1` to leave that point out.
 
         References
         ----------
@@ -3810,7 +3820,7 @@ class DiscreteDynamicalSystem:
             raise ValueError("method must be 'ER', 'QR', or 'QR_HH'")
 
         # Validate method for system dimension
-        if method == "ER" and self.__system_dimension > 2:
+        if method == "ER" and self._tangent_dimension > 2:
             raise ValueError("method ER is only valid for 2 dimensional systems.")
 
         sample_times_arr: NDArray[np.int64] | None = None
@@ -3834,10 +3844,10 @@ class DiscreteDynamicalSystem:
                 sample_times_arr = np.arange(1, sample_size + 1, dtype=np.int64)
 
         if num_exponents is None:
-            num_exponents = self.__system_dimension
+            num_exponents = self._tangent_dimension
         else:
             validate_positive(num_exponents, "num_exponents", Integral)
-            if num_exponents > self.__system_dimension:
+            if num_exponents > self._tangent_dimension:
                 raise ValueError("num_exponents must be <= system_dimension")
 
         validate_positive(log_base, "log_base", Real)
@@ -3848,7 +3858,7 @@ class DiscreteDynamicalSystem:
             raise TypeError("seed must be an integer")
 
         # Dispatch to appropriate computation
-        if self.__system_dimension == 1:
+        if self._tangent_dimension == 1:
             result, u = lyapunov_1D(
                 u,
                 parameters,
@@ -3900,6 +3910,7 @@ class DiscreteDynamicalSystem:
                     transient_time,
                     log_base,
                     seed,
+                    self._tangent_dimension,
                 )
 
         if return_history:
@@ -4081,14 +4092,14 @@ class DiscreteDynamicalSystem:
         method = method.upper()
         if method not in ("ER", "QR", "QR_HH"):
             raise ValueError("method must be 'ER', 'QR', or 'QR_HH'")
-        if method == "ER" and self.__system_dimension != 2:
+        if method == "ER" and self._tangent_dimension != 2:
             raise ValueError("method ER is only valid for 2 dimensional systems.")
 
         if num_exponents is None:
-            num_exponents = self.__system_dimension
+            num_exponents = self._tangent_dimension
         else:
             validate_positive(num_exponents, "num_exponents", Integral)
-            if num_exponents > self.__system_dimension:
+            if num_exponents > self._tangent_dimension:
                 raise ValueError("num_exponents must be <= system_dimension")
 
         validate_positive(log_base, "log_base", Real)
@@ -4114,6 +4125,7 @@ class DiscreteDynamicalSystem:
             log_base=log_base,
             return_points=return_points,
             seed=seed,
+            tangent_dimension=self._tangent_dimension,
         )
 
     def CLV(
@@ -4201,9 +4213,9 @@ class DiscreteDynamicalSystem:
         F. Ginelli et al., Characterizing dynamics with covariant Lyapunov
         vectors, Phys. Rev. Lett. 99, 130601 (2007).
         """
-        if self.__system_dimension < 2:
+        if self._tangent_dimension < 2:
             raise ValueError(
-                f"System dimension must be >= 2 to compute CLVs, got {self.__system_dimension}."
+                f"System dimension must be >= 2 to compute CLVs, got {self._tangent_dimension}."
             )
 
         u_arr: NDArray[np.float64] = validate_initial_conditions(
@@ -4222,10 +4234,10 @@ class DiscreteDynamicalSystem:
         validate_non_negative(tail_time, "tail_time", Integral)
 
         if num_clvs is None:
-            num_clvs = self.__system_dimension
+            num_clvs = self._tangent_dimension
         else:
             validate_positive(num_clvs, "num_clvs", Integral)
-            if num_clvs > self.__system_dimension:
+            if num_clvs > self._tangent_dimension:
                 raise ValueError("num_clvs must be <= system_dimension")
 
         if not isinstance(seed, Integral):
@@ -4331,9 +4343,9 @@ class DiscreteDynamicalSystem:
         Pairwise CLV angles are more fine-grained but less geometrically complete
         than subspace angles.
         """
-        if self.__system_dimension < 2:
+        if self._tangent_dimension < 2:
             raise ValueError(
-                f"System dimension must be >= 2 to compute CLV angles, got {self.__system_dimension}."
+                f"System dimension must be >= 2 to compute CLV angles, got {self._tangent_dimension}."
             )
 
         if (not subspaces) and (not pairs):
@@ -4363,7 +4375,7 @@ class DiscreteDynamicalSystem:
         if not isinstance(use_abs, bool):
             raise TypeError("use_abs must be a boolean")
 
-        num_clvs = self.__system_dimension
+        num_clvs = self._tangent_dimension
         subspaces_valid = validate_clv_subspaces(subspaces, num_clvs)
         pairs_valid = validate_clv_pairs(pairs, num_clvs)
 
@@ -4381,6 +4393,7 @@ class DiscreteDynamicalSystem:
             tail_time=tail_time,
             seed=seed,
             use_abs=use_abs,
+            num_clvs=num_clvs,
         )
 
     def hurst_exponent(
@@ -4659,6 +4672,7 @@ class DiscreteDynamicalSystem:
         Raises
         ------
         ValueError
+            - If the system dimension is less than 2.
             - If `u` is not compatible with the system dimension.
             - If `parameters` does not match the expected number of parameters.
             - If `total_time` is negative.
@@ -4711,6 +4725,11 @@ class DiscreteDynamicalSystem:
         ... )
         """
 
+        if self._tangent_dimension < 2:
+            raise ValueError(
+                f"System dimension must be >= 2 to compute SALI, got {self._tangent_dimension}."
+            )
+
         u = validate_initial_conditions(
             u, self.__system_dimension, allow_ensemble=False
         )
@@ -4759,6 +4778,7 @@ class DiscreteDynamicalSystem:
             transient_time=transient_time,
             tol=threshold,
             seed=seed,
+            tangent_dimension=self._tangent_dimension,
         )
 
         if return_history:
@@ -4925,8 +4945,8 @@ class DiscreteDynamicalSystem:
         validate_transient_time(transient_time, total_time, Integral)
 
         validate_positive(k, "k", Integral)
-        if k < 2 or k > self.__system_dimension:
-            raise ValueError(f"k must be in range [2, {self.__system_dimension}]")
+        if k < 2 or k > self._tangent_dimension:
+            raise ValueError(f"k must be in range [2, {self._tangent_dimension}]")
 
         sample_times_arr: NDArray[np.int64] | None = None
         if sample_times is not None and not return_history:
@@ -4967,6 +4987,7 @@ class DiscreteDynamicalSystem:
             transient_time=transient_time,
             tol=threshold,
             seed=seed,
+            tangent_dimension=self._tangent_dimension,
         )
 
         if return_history:
@@ -5173,8 +5194,8 @@ class DiscreteDynamicalSystem:
             raise ValueError("method must be 'DET', 'QR', or 'QR_HH'")
 
         validate_positive(k, "k", Integral)
-        if k < 2 or k > self.__system_dimension:
-            raise ValueError(f"k must be in range [2, {self.__system_dimension}]")
+        if k < 2 or k > self._tangent_dimension:
+            raise ValueError(f"k must be in range [2, {self._tangent_dimension}]")
 
         sample_times_arr: NDArray[np.int64] | None = None
         if sample_times is not None and not return_history:
@@ -5216,6 +5237,7 @@ class DiscreteDynamicalSystem:
             transient_time=transient_time,
             tol=threshold,
             seed=seed,
+            tangent_dimension=self._tangent_dimension,
         )
 
         if return_history:

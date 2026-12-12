@@ -52,8 +52,8 @@ def reference_lyapunov_qr(u, parameters, total_time, mapping, jacobian, k):
     v, _ = qr(v)
     exponents = np.zeros(k)
     for _ in range(total_time):
-        u = np.ascontiguousarray(mapping(u, parameters))
         J = np.ascontiguousarray(jacobian(u, parameters, mapping))
+        u = np.ascontiguousarray(mapping(u, parameters))
         for i in range(k):
             v[:, i] = J @ np.ascontiguousarray(v[:, i])
         v, R = qr(v)
@@ -68,8 +68,8 @@ def reference_sali(u, parameters, total_time, mapping, jacobian):
     v, _ = qr(v)
     history = np.empty(total_time)
     for n in range(total_time):
-        u = mapping(u, parameters)
         J = np.ascontiguousarray(jacobian(u, parameters, mapping))
+        u = mapping(u, parameters)
         for i in range(2):
             v[:, i] = J @ np.ascontiguousarray(v[:, i])
             v[:, i] /= np.linalg.norm(v[:, i])
@@ -86,8 +86,8 @@ def reference_gali_qr(u, parameters, total_time, mapping, jacobian, k):
     v, _ = np.linalg.qr(v)
     history = np.empty(total_time)
     for n in range(total_time):
-        u = mapping(u, parameters)
         J = np.ascontiguousarray(jacobian(u, parameters, mapping))
+        u = mapping(u, parameters)
         for i in range(k):
             v[:, i] = J @ np.ascontiguousarray(v[:, i])
             v[:, i] = v[:, i] / np.linalg.norm(v[:, i])

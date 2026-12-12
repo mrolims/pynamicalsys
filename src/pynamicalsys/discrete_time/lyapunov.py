@@ -24,6 +24,7 @@ from pynamicalsys.common.types import int_t, numeric_t, map_t, jacobian_t
 from pynamicalsys.discrete_time.trajectory import iterate_mapping
 from pynamicalsys.common.linalg import (
     multiply_columns_into,
+    pad_rows,
     qr,
     qr_inplace_log_diagonal,
 )
@@ -101,8 +102,8 @@ def lyapunov_1D(
 
     sample_idx = 0
     for n in range(sample_size):
-        u = mapping(u, parameters)
         du = derivative_mapping(u, parameters, mapping)
+        u = mapping(u, parameters)
         exponent += np.log(np.abs(du[0, 0]))
 
         if (
@@ -183,10 +184,9 @@ def lyapunov_er(
     This implementation is specific to 2-dimensional maps and uses the
     Eckmann-Ruelle continuous QR-angle formulation.
     """
-    neq = len(u)
     num_samples = len(sample_times) if sample_times is not None else 0
-    exponents = np.zeros(neq, dtype=np.float64)
-    eigvals = np.zeros(neq, dtype=np.float64)
+    exponents = np.zeros(2, dtype=np.float64)
+    eigvals = np.zeros(2, dtype=np.float64)
     beta0 = 0.0
     inv_log = 1 / np.log(log_base)
 
@@ -197,14 +197,14 @@ def lyapunov_er(
         for _ in range(transient_time):
             u = mapping(u, parameters)
 
-    history = np.empty((0, neq), dtype=np.float64)
+    history = np.empty((0, 2), dtype=np.float64)
     if return_history and sample_times is not None:
-        history = np.zeros((len(sample_times), neq), dtype=np.float64)
+        history = np.zeros((len(sample_times), 2), dtype=np.float64)
 
     sample_idx = 0
     for n in range(sample_size):
-        u = mapping(u, parameters)
         J = jacobian(u, parameters, mapping)
+        u = mapping(u, parameters)
 
         cb0, sb0 = np.cos(beta0), np.sin(beta0)
         beta = np.arctan2(
@@ -314,8 +314,8 @@ def maximum_lyapunov_er(
 
     sample_idx = 0
     for n in range(sample_size):
-        u = mapping(u, parameters)
         J = jacobian(u, parameters, mapping)
+        u = mapping(u, parameters)
 
         cb0, sb0 = np.cos(beta0), np.sin(beta0)
         beta = np.arctan2(
@@ -360,6 +360,7 @@ def lyapunov_qr(
     transient_time: Optional[int_t] = None,
     log_base: numeric_t = np.e,
     seed: int_t = 13121989,
+    tangent_dimension: Optional[int_t] = None,
 ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute Lyapunov exponents of a discrete dynamical system using QR
@@ -402,6 +403,9 @@ def lyapunov_qr(
         Base of the logarithm used in the exponent calculation. Default is `np.e`.
     seed : int_t, optional
         Seed used to initialize the random perturbation vectors. Default is 13121989.
+    tangent_dimension : Optional[int_t], optional
+        Number of leading coordinates that can be perturbed. The deviation
+        vectors start with zeros in the other ones. If None, all `neq`.
 
     Returns
     -------
@@ -439,8 +443,10 @@ def lyapunov_qr(
     num_samples = len(sample_times) if sample_times is not None else 0
     log_den = np.log(log_base)
 
-    v = np.ascontiguousarray(np.random.rand(neq, num_exponents))
+    num_rows = neq if tangent_dimension is None else tangent_dimension
+    v = np.ascontiguousarray(np.random.rand(num_rows, num_exponents))
     v, _ = qr(v)
+    v = pad_rows(v, neq)
     exponents = np.zeros(num_exponents, dtype=np.float64)
     u = np.ascontiguousarray(u.copy())
 
@@ -460,8 +466,8 @@ def lyapunov_qr(
 
     sample_idx = 0
     for n in range(sample_size):
-        u = np.ascontiguousarray(mapping(u, parameters))
         J = np.ascontiguousarray(jacobian(u, parameters, mapping))
+        u = np.ascontiguousarray(mapping(u, parameters))
 
         if method == "QR":
             multiply_columns_into(J, v, w)
@@ -517,6 +523,7 @@ def finite_time_lyapunov(
     log_base: numeric_t = np.e,
     return_points: bool = False,
     seed: int_t = 13121989,
+    tangent_dimension: Optional[int_t] = None,
 ) -> NDArray[np.float64] | Tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute finite-time Lyapunov exponents for a discrete dynamical system.
@@ -561,6 +568,9 @@ def finite_time_lyapunov(
         Seed of the random deviation vectors at the start of the first window
         with `method="QR"` or `"QR_HH"`. The `"ER"` method does not use it.
         Default is 13121989.
+    tangent_dimension : Optional[int_t], optional
+        Number of leading coordinates that can be perturbed. The deviation
+        vectors start with zeros in the other ones. If None, all `neq`.
 
     Returns
     -------
@@ -607,7 +617,7 @@ def finite_time_lyapunov(
     neq = len(u)
 
     if method == "ER":
-        if neq != 2:
+        if (neq if tangent_dimension is None else tangent_dimension) != 2:
             raise ValueError("method='ER' is only valid for 2-dimensional systems")
         if num_exponents < 1 or num_exponents > 2:
             raise ValueError("For method='ER', num_exponents must be 1 or 2")
@@ -634,6 +644,7 @@ def finite_time_lyapunov(
             return_history=True,
             log_base=log_base,
             seed=seed,
+            tangent_dimension=tangent_dimension,
         )
     elif num_exponents == 1:
         history, _ = maximum_lyapunov_er(

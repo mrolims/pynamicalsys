@@ -21,7 +21,7 @@ import numpy as np
 from numpy.typing import NDArray
 from typing import Optional, Tuple
 from pynamicalsys.common.types import int_t, numeric_t, map_t, jacobian_t
-from pynamicalsys.common.linalg import qr, vector_norm
+from pynamicalsys.common.linalg import pad_rows, qr, vector_norm
 
 
 @njit
@@ -36,6 +36,7 @@ def sali(
     tol: numeric_t = 1e-16,
     transient_time: Optional[int_t] = None,
     seed: int_t = 13121989,
+    tangent_dimension: Optional[int_t] = None,
 ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the Smallest Alignment Index (SALI) for a discrete dynamical system.
@@ -70,6 +71,9 @@ def sali(
         SALI computation. If None, no transient is discarded.
     seed : int, optional
         Seed used to initialize the deviation vectors. Default is 13121989.
+    tangent_dimension : Optional[int_t], optional
+        Number of leading coordinates that can be perturbed. The deviation
+        vectors start with zeros in the other ones. If None, all `neq`.
 
     Returns
     -------
@@ -97,8 +101,10 @@ def sali(
     neq = len(u)
 
     # Only need 2 vectors for SALI
-    v = np.ascontiguousarray(np.random.rand(neq, 2))
+    num_rows = neq if tangent_dimension is None else tangent_dimension
+    v = np.ascontiguousarray(np.random.rand(num_rows, 2))
     v, _ = qr(v)
+    v = pad_rows(v, neq)
 
     sample_size = total_time - (transient_time if transient_time is not None else 0)
     if transient_time is not None:
@@ -117,8 +123,8 @@ def sali(
     sali_val = np.sqrt(2)
     sample_idx = 0
     for n in range(sample_size):
-        u = mapping(u, parameters)
         J = np.ascontiguousarray(jacobian(u, parameters, mapping))
+        u = mapping(u, parameters)
 
         for i in range(2):
             for row in range(neq):

@@ -18,9 +18,9 @@
 import numpy as np
 from numba import njit
 from numpy.typing import NDArray
-from typing import Tuple
+from typing import Optional, Tuple
 from pynamicalsys.common.types import int_t, numeric_t, map_t, jacobian_t
-from pynamicalsys.common.linalg import qr
+from pynamicalsys.common.linalg import pad_rows, qr
 
 
 @njit
@@ -36,6 +36,7 @@ def ldi_k(
     tol: numeric_t = 1e-16,
     transient_time: int_t | None = None,
     seed: int = 13121989,
+    tangent_dimension: Optional[int_t] = None,
 ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the Linear Dependence Index (LDI_k) for a discrete dynamical system.
@@ -72,6 +73,9 @@ def ldi_k(
         the LDI_k computation. If None, no transient is discarded.
     seed : int, optional
         Seed used to initialize the deviation vectors. Default is 13121989.
+    tangent_dimension : Optional[int_t], optional
+        Number of leading coordinates that can be perturbed. The deviation
+        vectors start with zeros in the other ones. If None, all `neq`.
 
     Returns
     -------
@@ -101,8 +105,10 @@ def ldi_k(
     neq = len(u)
 
     # Generate random orthonormal deviation vectors
-    v = np.random.rand(neq, k)
+    num_rows = neq if tangent_dimension is None else tangent_dimension
+    v = np.random.rand(num_rows, k)
     v, _ = qr(v)
+    v = pad_rows(v, neq)
 
     sample_size = total_time - (transient_time if transient_time is not None else 0)
     if transient_time is not None:
@@ -116,8 +122,8 @@ def ldi_k(
     ldi_val = np.sqrt(k)
     sample_idx = 0
     for n in range(sample_size):
-        u = mapping(u, parameters)
         J = np.ascontiguousarray(jacobian(u, parameters, mapping))
+        u = mapping(u, parameters)
 
         for i in range(k):
             v[:, i] = J @ np.ascontiguousarray(v[:, i])
