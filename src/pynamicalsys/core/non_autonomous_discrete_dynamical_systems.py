@@ -24,7 +24,7 @@ from numba.core.registry import CPUDispatcher
 from numpy.typing import NDArray
 
 from pynamicalsys.common.differentiation import finite_difference_jacobian
-from pynamicalsys.common.types import int_t, numeric_like_t
+from pynamicalsys.common.types import int_t, numeric_like_t, numeric_t
 from pynamicalsys.common.validators import (
     validate_initial_conditions,
     validate_non_negative,
@@ -39,9 +39,8 @@ def _extended_maps(
     Build the autonomous map on the extended state `v = (u, n)`.
 
     The map is `G(v, parameters) = (F(n, u, parameters), n + 1)`. Its Jacobian
-    is `[[J(n, u, parameters), 0], [0, 0]]`: the zero time block removes the
-    time component of every deviation vector, so the tangent dynamics are the
-    ones of `F` alone.
+    is `[[J(n, u, parameters), 0], [0, 0]]`, so a deviation vector never has a
+    time component and the tangent dynamics are the ones of `F` alone.
     """
 
     @njit
@@ -195,6 +194,8 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
             parameters=parameters,
             number_of_parameters=number_of_parameters,
         )
+        # Deviation vectors have no time component.
+        self._tangent_dimension = self.__dimension
 
     def set_initial_time(self, initial_time: int_t) -> None:
         """
@@ -224,6 +225,14 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
         time = np.full(u.shape[:-1] + (1,), self.__initial_time, dtype=np.float64)
         return np.concatenate((u, time), axis=-1)
 
+    @staticmethod
+    def __strip_last_state(result: Any, return_last_state: bool) -> Any:
+        """Drop the time from the last state of `(result, last_state)`."""
+        if return_last_state:
+            value, last_state = result
+            return value, last_state[:-1]
+        return result
+
     def step(
         self,
         u: numeric_like_t,
@@ -245,16 +254,21 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
         parameters: numeric_like_t | None = None,
         transient_time: int_t | None = None,
         sample_times: NDArray[np.integer] | Sequence[int_t] | None = None,
-        concatenate: bool | None = None,
+        concatenate: bool = False,
     ) -> NDArray[np.float64]:
         """
         Generate a trajectory from a single initial condition or an ensemble.
 
         Takes the same arguments and returns the same shapes as
-        :py:meth:`DiscreteDynamicalSystem.trajectory`. The initial condition
-        is at iteration `initial_time`, and `total_time`, `transient_time`
-        and `sample_times` count iterations from it.
+        :py:meth:`DiscreteDynamicalSystem.trajectory`, except that
+        `concatenate` is False by default: an ensemble is returned with shape
+        `(num_initial_conditions, sample_size, system_dimension)`. The initial
+        condition is at iteration `initial_time`, and `total_time`,
+        `transient_time` and `sample_times` count iterations from it.
         """
+        if not isinstance(concatenate, bool):
+            raise TypeError("concatenate must be a boolean")
+
         u_extended = self.__extend(u)
         trajectory = super().trajectory(
             u_extended,
@@ -325,6 +339,271 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
             return param_values, results, last_state[:-1]
         return result
 
+    def lyapunov(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        method: str = "QR",
+        return_history: bool = False,
+        sample_times: NDArray[np.integer] | Sequence[int_t] | None = None,
+        transient_time: int_t | None = None,
+        num_exponents: int_t | None = None,
+        log_base: numeric_t = np.e,
+        return_last_state: bool = False,
+        seed: int_t = 13121989,
+    ) -> (
+        float
+        | NDArray[np.float64]
+        | tuple[float, NDArray[np.float64]]
+        | tuple[NDArray[np.float64], NDArray[np.float64]]
+    ):
+        """
+        Compute the Lyapunov exponents.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.lyapunov`. The orbit starts at
+        iteration `initial_time`, and the exponents are averages over the
+        iterations that follow, so they depend on both `initial_time` and
+        `total_time`.
+        """
+        result = super().lyapunov(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            method=method,
+            return_history=return_history,
+            sample_times=sample_times,
+            transient_time=transient_time,
+            num_exponents=num_exponents,
+            log_base=log_base,
+            return_last_state=return_last_state,
+            seed=seed,
+        )
+        return self.__strip_last_state(result, return_last_state)
+
+    def finite_time_lyapunov(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        finite_time: int_t,
+        parameters: numeric_like_t | None = None,
+        num_exponents: int_t | None = None,
+        method: str = "QR",
+        transient_time: int_t | None = None,
+        log_base: numeric_t = np.e,
+        return_points: bool = False,
+        seed: int_t = 13121989,
+    ) -> NDArray[np.float64] | tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """
+        Compute finite-time Lyapunov exponents along a trajectory.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.finite_time_lyapunov`. The first
+        window starts at iteration `initial_time + transient_time`, and each
+        window starts where the previous one ends.
+        """
+        result = super().finite_time_lyapunov(
+            self.__extend(u),
+            total_time,
+            finite_time,
+            parameters=parameters,
+            num_exponents=num_exponents,
+            method=method,
+            transient_time=transient_time,
+            log_base=log_base,
+            return_points=return_points,
+            seed=seed,
+        )
+        if return_points:
+            exponents, points = result
+            return exponents, points[:, :-1]
+        return result
+
+    def CLV(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        num_clvs: int_t | None = None,
+        transient_time: int_t = 0,
+        warmup_time: int_t = 0,
+        tail_time: int_t = 0,
+        seed: int_t = 13121989,
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """
+        Compute covariant Lyapunov vectors (CLVs) along a trajectory.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.CLV`. The orbit starts at iteration
+        `initial_time`, and the iteration number advances during
+        `transient_time`, `warmup_time` and `tail_time` too.
+        """
+        clvs, trajectory = super().CLV(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            num_clvs=num_clvs,
+            transient_time=transient_time,
+            warmup_time=warmup_time,
+            tail_time=tail_time,
+            seed=seed,
+        )
+        return clvs[:, :-1], trajectory[:, :-1]
+
+    def CLV_angles(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        subspaces: Sequence[Tuple[Sequence[int], Sequence[int]]] | None = None,
+        pairs: Sequence[Tuple[int, int]] | None = None,
+        window_time: int_t | None = None,
+        transient_time: int_t = 0,
+        warmup_time: int_t = 0,
+        tail_time: int_t = 0,
+        seed: int_t = 13121989,
+        use_abs: bool = True,
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """
+        Compute angles between covariant Lyapunov vectors (CLVs).
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.CLV_angles`. The iteration number
+        advances as in :py:meth:`CLV`.
+        """
+        angles, states = super().CLV_angles(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            subspaces=subspaces,
+            pairs=pairs,
+            window_time=window_time,
+            transient_time=transient_time,
+            warmup_time=warmup_time,
+            tail_time=tail_time,
+            seed=seed,
+            use_abs=use_abs,
+        )
+        return angles, states[:, :-1]
+
+    def SALI(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        return_history: bool = False,
+        sample_times: Sequence[int_t] | NDArray[np.integer] | None = None,
+        threshold: numeric_t = 1e-16,
+        transient_time: int_t | None = None,
+        seed: int_t = 13121989,
+        return_last_state: bool = False,
+    ) -> (
+        float
+        | NDArray[np.float64]
+        | tuple[float, NDArray[np.float64]]
+        | tuple[NDArray[np.float64], NDArray[np.float64]]
+    ):
+        """
+        Compute the Smallest Alignment Index (SALI).
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.SALI`, without the deprecated
+        `tol`. The orbit starts at iteration `initial_time`.
+        """
+        result = super().SALI(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            return_history=return_history,
+            sample_times=sample_times,
+            threshold=threshold,
+            transient_time=transient_time,
+            seed=seed,
+            return_last_state=return_last_state,
+        )
+        return self.__strip_last_state(result, return_last_state)
+
+    def LDI(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        k: int_t,
+        parameters: numeric_like_t | None = None,
+        return_history: bool = False,
+        sample_times: Sequence[int_t] | NDArray[np.integer] | None = None,
+        threshold: numeric_t = 1e-16,
+        transient_time: int_t | None = None,
+        seed: int_t = 13121989,
+        return_last_state: bool = False,
+    ) -> (
+        float
+        | NDArray[np.float64]
+        | tuple[float, NDArray[np.float64]]
+        | tuple[NDArray[np.float64], NDArray[np.float64]]
+    ):
+        """
+        Compute the Linear Dependence Index (LDI_k).
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.LDI`, without the deprecated
+        `tol`. The orbit starts at iteration `initial_time`.
+        """
+        result = super().LDI(
+            self.__extend(u),
+            total_time,
+            k,
+            parameters=parameters,
+            return_history=return_history,
+            sample_times=sample_times,
+            threshold=threshold,
+            transient_time=transient_time,
+            seed=seed,
+            return_last_state=return_last_state,
+        )
+        return self.__strip_last_state(result, return_last_state)
+
+    def GALI(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        k: int_t,
+        parameters: numeric_like_t | None = None,
+        return_history: bool = False,
+        sample_times: Sequence[int_t] | NDArray[np.integer] | None = None,
+        method: str = "QR",
+        threshold: numeric_t = 1e-16,
+        transient_time: int_t | None = None,
+        seed: int_t = 13121989,
+        return_last_state: bool = False,
+    ) -> (
+        float
+        | NDArray[np.float64]
+        | tuple[float, NDArray[np.float64]]
+        | tuple[NDArray[np.float64], NDArray[np.float64]]
+    ):
+        """
+        Compute the Generalized Alignment Index (GALI_k).
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.GALI`, without the deprecated
+        `tol`. The orbit starts at iteration `initial_time`.
+        """
+        result = super().GALI(
+            self.__extend(u),
+            total_time,
+            k,
+            parameters=parameters,
+            return_history=return_history,
+            sample_times=sample_times,
+            method=method,
+            threshold=threshold,
+            transient_time=transient_time,
+            seed=seed,
+            return_last_state=return_last_state,
+        )
+        return self.__strip_last_state(result, return_last_state)
+
     @classmethod
     def available_models(cls) -> None:
         """Not available: non-autonomous maps have no built-in models."""
@@ -360,16 +639,7 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
     classify_stability = _not_available("classify_stability", _NO_FIXED_POINTS)
     manifold = _not_available("manifold", _NO_FIXED_POINTS)
 
-    # Tangent-space methods (next stage).
-    lyapunov = _not_available("lyapunov", _NOT_YET)
-    finite_time_lyapunov = _not_available("finite_time_lyapunov", _NOT_YET)
-    CLV = _not_available("CLV", _NOT_YET)
-    CLV_angles = _not_available("CLV_angles", _NOT_YET)
-    SALI = _not_available("SALI", _NOT_YET)
-    LDI = _not_available("LDI", _NOT_YET)
-    GALI = _not_available("GALI", _NOT_YET)
-
-    # Orbit statistics (stage after).
+    # Orbit statistics (next stage).
     build_pseudo_orbit = _not_available("build_pseudo_orbit", _NOT_YET)
     escape_analysis = _not_available("escape_analysis", _NOT_YET)
     survival_probability = _not_available("survival_probability", _NOT_YET)
