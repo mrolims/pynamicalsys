@@ -10,7 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Discrete-time systems can construct long-lived **pseudo-orbits** ($\epsilon$-chains) inside bounded regions using Erik M. Bollt's method with the new `build_pseudo_orbit` method of `DiscreteDynamicalSystem`. It supports gradient-based and sampling-based perturbation refinement routines to extend escape lifetimes, along with optional auxiliary cycle detection to identify approximate cycle lengths.
-- New class `NonAutonomousDiscreteDynamicalSystem` for maps that depend on the iteration number, `u_{n+1} = F(n, u_n; parameters)`, such as kicked or modulated maps. It inherits from `DiscreteDynamicalSystem`, takes the mapping as `F(n, u, parameters)` and, optionally, its Jacobian as `J(n, u, parameters)`. Orbits start at iteration `initial_time` (0 by default), set in the constructor or with `set_initial_time`. It supports `step`, `trajectory`, and `bifurcation_diagram`. Methods that rely on fixed or periodic orbits, invariant manifolds, or a frequency map raise `NotImplementedError`.
+- New class `NonAutonomousDiscreteDynamicalSystem` for maps that depend on the iteration number, `u_{n+1} = F(n, u_n; parameters)`, such as kicked or modulated maps. It inherits from `DiscreteDynamicalSystem`, takes the mapping as `F(n, u, parameters)` and, optionally, its Jacobian as `J(n, u, parameters)`. Orbits start at iteration `initial_time` (0 by default), set in the constructor or with `set_initial_time`. It supports `step`, `trajectory`, `bifurcation_diagram`, `lyapunov`, `finite_time_lyapunov`, `CLV`, `CLV_angles`, `SALI`, `LDI`, and `GALI`. Methods that rely on fixed or periodic orbits, invariant manifolds, or a frequency map raise `NotImplementedError`.
+
+### Changed
+
+- `lyapunov`, `finite_time_lyapunov`, `SALI`, `LDI`, and `GALI` of `DiscreteDynamicalSystem` and `Billiard` evaluate the Jacobian at the state **before** each iteration, so the first one is at the initial condition, as `CLV` does. Before, it was evaluated after each iteration. Exponents change by an amount of order `1 / total_time`. If the Jacobian is singular at the initial condition, such as at `x = 0.5` in the logistic map, the exponent is now `-inf`; pass `transient_time=1` to leave that point out.
 
 [unreleased]: https://github.com/mrolims/pynamicalsys/compare/v1.8.0...HEAD
 

@@ -224,10 +224,203 @@ The slower the drift, the closer the ensemble stays to the invariant curves of t
 
 For :math:`N = 500`, the final snapshot torus is close to the shearless curve of the map with fixed parameters.
 
+Chaotic indicators
+~~~~~~~~~~~~~~~~~~
+
+The methods described in :doc:`Lyapunov exponents <dds_lyapunov>`, :doc:`Covariant Lyapunov vectors <dds_clv>`, and :doc:`Alignment indices <dds_alignment_indices>` also work on non-autonomous maps. The indicators describe the iterations from ``initial_time`` to ``initial_time + total_time``. When a parameter drifts, they generally do not converge as ``total_time`` grows, because the map itself keeps changing, so compare values computed over the same iterations.
+
+The examples in this section follow the analysis of `Grime et al. (2026) <https://doi.org/10.1063/5.0307494>`_, who compute the largest exponent of each orbit of an ensemble, here for the drifting standard nontwist map. They pass the Jacobian of the map, which is faster and more accurate than finite differences.
+
+Color the snapshot torus by the largest exponent of each orbit up to that iteration:
+
+.. code-block:: python
+
+    import numpy as np
+    import matplotlib.pyplot as plt
+    from numba import njit
+    from pynamicalsys import NonAutonomousDiscreteDynamicalSystem as nadds
+    from pynamicalsys import PlotStyler
+
+
+    @njit
+    def nontwist_drift(n, u, parameters):
+        a, b0, v = parameters
+        b = b0 + v * n
+        y = u[1] - b * np.sin(2 * np.pi * u[0])
+        x = (u[0] + a * (1.0 - y**2) + 0.5) % 1.0 - 0.5
+        return np.array([x, y])
+
+
+    @njit
+    def nontwist_drift_jacobian(n, u, parameters):
+        a, b0, v = parameters
+        b = b0 + v * n
+        y = u[1] - b * np.sin(2 * np.pi * u[0])
+        dy_dx = -2 * np.pi * b * np.cos(2 * np.pi * u[0])
+        return np.array(
+            [[1.0 - 2 * a * y * dy_dx, -2 * a * y], [dy_dx, 1.0]]
+        )
+
+
+    system = nadds(
+        nontwist_drift,
+        system_dimension=2,
+        jacobian=nontwist_drift_jacobian,
+        number_of_parameters=3,
+    )
+
+    a, b0, bf, N = 0.345, 0.3, 1.0, 100
+    drift = [a, b0, (bf - b0) / N]
+    times = [60, 80, 100]
+    shearless = system.trajectory(
+        [-0.25, -b0 / 2], 20_000, parameters=[a, b0, 0.0]
+    )
+    snapshots = system.trajectory(
+        shearless, times[-1], parameters=drift, sample_times=times
+    )
+    exponents = np.array(
+        [
+            system.lyapunov(
+                u,
+                times[-1],
+                parameters=drift,
+                num_exponents=1,
+                return_history=True,
+                sample_times=times,
+            )
+            for u in shearless
+        ]
+    )
+
+    ps = PlotStyler()
+    ps.apply_style()
+    fig, axes = plt.subplots(
+        1, 3, figsize=(13, 4.2), sharey=True, layout="constrained"
+    )
+    for i, ax in enumerate(axes):
+        points = ax.scatter(
+            snapshots[:, i, 0],
+            snapshots[:, i, 1],
+            c=exponents[:, i],
+            s=1.0,
+            edgecolor="none",
+            cmap="nipy_spectral",
+            vmin=0.0,
+            vmax=0.2,
+        )
+        ax.set_xlim(-0.5, 0.5)
+        ax.set_ylim(-1.0, 1.0)
+        ax.set_xticks([-0.4, -0.2, 0.0, 0.2, 0.4])
+        ax.set_xlabel("$x$")
+        ax.set_title(f"$n = {times[i]}$")
+    axes[0].set_ylabel("$y$")
+    fig.colorbar(points, ax=axes, label=r"$\lambda_1$", extend="both")
+    plt.show()
+
+.. figure:: images/nontwist_drift_lyapunov_snapshots.png
+    :align: center
+    :width: 100%
+
+    Snapshot torus for :math:`b_n` going from 0.3 to 1.0 in :math:`N = 100` iterations, colored by the largest Lyapunov exponent of each orbit up to iteration :math:`n`. Values outside the color scale take the colors at its ends.
+
+The orbits start on the same curve, but their exponents differ. At :math:`n = 100`, the orbits that have left the central region have the largest ones.
+
+The largest exponent on a grid of initial conditions shows where the orbits that separate slowly start:
+
+.. code-block:: python
+
+    import numpy as np
+    import matplotlib.pyplot as plt
+    from joblib import Parallel, delayed
+    from numba import njit
+    from pynamicalsys import NonAutonomousDiscreteDynamicalSystem as nadds
+    from pynamicalsys import PlotStyler
+
+
+    @njit
+    def nontwist_drift(n, u, parameters):
+        a, b0, v = parameters
+        b = b0 + v * n
+        y = u[1] - b * np.sin(2 * np.pi * u[0])
+        x = (u[0] + a * (1.0 - y**2) + 0.5) % 1.0 - 0.5
+        return np.array([x, y])
+
+
+    @njit
+    def nontwist_drift_jacobian(n, u, parameters):
+        a, b0, v = parameters
+        b = b0 + v * n
+        y = u[1] - b * np.sin(2 * np.pi * u[0])
+        dy_dx = -2 * np.pi * b * np.cos(2 * np.pi * u[0])
+        return np.array(
+            [[1.0 - 2 * a * y * dy_dx, -2 * a * y], [dy_dx, 1.0]]
+        )
+
+
+    system = nadds(
+        nontwist_drift,
+        system_dimension=2,
+        jacobian=nontwist_drift_jacobian,
+        number_of_parameters=3,
+    )
+
+    a, b0, bf, N = 0.345, 0.3, 1.0, 100
+    drift = [a, b0, (bf - b0) / N]
+    shearless = system.trajectory(
+        [-0.25, -b0 / 2], 20_000, parameters=[a, b0, 0.0]
+    )
+
+    grid_size = 400
+    x_values = np.linspace(-0.5, 0.5, grid_size)
+    y_values = np.linspace(-1.0, 1.0, grid_size)
+    result = Parallel(n_jobs=-1)(
+        delayed(system.lyapunov)(
+            [x, y], N, parameters=drift, num_exponents=1
+        )
+        for x in x_values
+        for y in y_values
+    )
+    exponents = np.array(result).reshape(grid_size, grid_size)
+
+    ps = PlotStyler()
+    ps.apply_style()
+    fig, ax = plt.subplots(figsize=(8, 5))
+    mesh = ax.pcolormesh(
+        x_values,
+        y_values,
+        exponents.T,
+        cmap="nipy_spectral",
+        shading="auto",
+    )
+    ax.plot(
+        shearless[:, 0], shearless[:, 1], "o", color="white", ms=1, mew=0
+    )
+    fig.colorbar(mesh, ax=ax, label=r"$\lambda_1$")
+    ax.set_xlabel("$x_0$")
+    ax.set_ylabel("$y_0$")
+    fig.tight_layout()
+    plt.show()
+
+.. figure:: images/nontwist_drift_lyapunov_grid.png
+    :align: center
+    :width: 80%
+
+    The largest exponent after :math:`N = 100` iterations on a grid of initial conditions, and the shearless curve of the map with fixed :math:`b = 0.3` (white).
+
+The shearless curve lies in the region of small exponents.
+
 Available methods
 ~~~~~~~~~~~~~~~~~
 
-``step``, ``trajectory``, and ``bifurcation_diagram`` are available. Fixed points, periodic orbits, invariant manifolds, and rotation numbers are not defined for a map that changes at every iteration, so the methods that compute them raise ``NotImplementedError``. So do ``available_models`` and ``info``, because there are no built-in non-autonomous models.
+These methods are available:
+
+- ``step``, ``trajectory``, and ``bifurcation_diagram``
+- ``lyapunov``, ``finite_time_lyapunov``, ``CLV``, and ``CLV_angles``
+- ``SALI``, ``LDI``, and ``GALI``
+
+``trajectory`` returns an ensemble with shape ``(num_initial_conditions, sample_size, system_dimension)`` by default. Pass ``concatenate=True`` to join the trajectories into one array.
+
+Fixed points, periodic orbits, invariant manifolds, and rotation numbers are not defined for a map that changes at every iteration, so the methods that compute them raise ``NotImplementedError``. So do ``available_models`` and ``info``, because there are no built-in non-autonomous models.
 
 References
 ~~~~~~~~~~
