@@ -409,6 +409,147 @@ The largest exponent on a grid of initial conditions shows where the orbits that
 
 The shearless curve lies in the region of small exponents.
 
+Escape and transport
+~~~~~~~~~~~~~~~~~~~~
+
+The methods of :doc:`Escape dynamics <dds_escape>` and :doc:`Transport and diffusion <dds_transport>` take the same arguments for non-autonomous maps. An escape time counts the iterations from the initial condition, which is at ``initial_time``.
+
+In the standard nontwist map with :math:`a = 0.345`, the shearless curve breaks up at :math:`b \approx 0.83`. Below this value it is a barrier that orbits cannot cross. Compare the map with fixed :math:`b = 0.83` with two drifts over :math:`N = 500` iterations that cross this value halfway. An orbit escapes when it leaves :math:`|y| \leq 1`, and :math:`x` is not limited:
+
+.. code-block:: python
+
+    import numpy as np
+    import matplotlib.pyplot as plt
+    from joblib import Parallel, delayed
+    from numba import njit
+    from pynamicalsys import NonAutonomousDiscreteDynamicalSystem as nadds
+    from pynamicalsys import PlotStyler
+
+
+    @njit
+    def nontwist_drift(n, u, parameters):
+        a, b0, v = parameters
+        b = b0 + v * n
+        y = u[1] - b * np.sin(2 * np.pi * u[0])
+        x = (u[0] + a * (1.0 - y**2) + 0.5) % 1.0 - 0.5
+        return np.array([x, y])
+
+
+    system = nadds(
+        nontwist_drift, system_dimension=2, number_of_parameters=3
+    )
+
+    a, N = 0.345, 500
+    scenarios = [(0.83, 0.83), (0.73, 0.93), (0.63, 1.03)]
+    region = [[-np.inf, np.inf], [-1.0, 1.0]]
+
+    grid_size = 400
+    x_values = np.linspace(-0.5, 0.5, grid_size)
+    y_values = np.linspace(-1.0, 1.0, grid_size)
+
+    ps = PlotStyler()
+    ps.apply_style()
+    fig, axes = plt.subplots(
+        1, 3, figsize=(13, 4.2), sharey=True, layout="constrained"
+    )
+    for ax, (b0, bf) in zip(axes, scenarios):
+        result = Parallel(n_jobs=-1)(
+            delayed(system.escape_analysis)(
+                [x, y],
+                N,
+                region,
+                parameters=[a, b0, (bf - b0) / N],
+                escape="exiting",
+            )
+            for x in x_values
+            for y in y_values
+        )
+        escape_times = np.array(result)[:, 1].reshape(grid_size, grid_size)
+        mesh = ax.pcolormesh(
+            x_values,
+            y_values,
+            escape_times.T,
+            cmap="inferno",
+            vmin=0,
+            vmax=N,
+            shading="auto",
+        )
+        ax.set_xticks([-0.4, -0.2, 0.0, 0.2, 0.4])
+        ax.set_xlabel("$x_0$")
+        ax.set_title(f"$b_0 = {b0}$, $b_f = {bf}$")
+    axes[0].set_ylabel("$y_0$")
+    fig.colorbar(mesh, ax=axes, label="Escape time")
+    plt.show()
+
+.. figure:: images/nontwist_drift_escape_times.png
+    :align: center
+    :width: 100%
+
+    Escape times on a grid of initial conditions. Orbits that do not escape have an escape time of 500.
+
+When :math:`b_n` starts lower, the orbits that start near the shearless curve take longer to escape, because the barrier still exists during the first iterations.
+
+The mean squared displacement of an ensemble that starts on the line :math:`y = 0` shows the same delay:
+
+.. code-block:: python
+
+    import numpy as np
+    import matplotlib.pyplot as plt
+    from numba import njit
+    from pynamicalsys import NonAutonomousDiscreteDynamicalSystem as nadds
+    from pynamicalsys import PlotStyler
+
+
+    @njit
+    def nontwist_drift(n, u, parameters):
+        a, b0, v = parameters
+        b = b0 + v * n
+        y = u[1] - b * np.sin(2 * np.pi * u[0])
+        x = (u[0] + a * (1.0 - y**2) + 0.5) % 1.0 - 0.5
+        return np.array([x, y])
+
+
+    system = nadds(
+        nontwist_drift, system_dimension=2, number_of_parameters=3
+    )
+
+    a, N = 0.345, 500
+    scenarios = [(0.83, 0.83), (0.73, 0.93), (0.63, 1.03)]
+    colors = ["blue", "green", "red"]
+
+    x0 = np.linspace(-0.5, 0.5, 100_000, endpoint=False)
+    ensemble = np.column_stack((x0, np.zeros_like(x0)))
+    times = np.arange(1, N + 1)
+
+    ps = PlotStyler()
+    ps.apply_style()
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    for (b0, bf), color in zip(scenarios, colors):
+        displacement = system.mean_squared_displacement(
+            ensemble, N, parameters=[a, b0, (bf - b0) / N]
+        )
+        ax.plot(
+            times,
+            displacement,
+            color=color,
+            label=f"$b_0 = {b0}$, $b_f = {bf}$",
+        )
+    ax.set_xlim(0, N)
+    ax.set_ylim(0, 160)
+    ax.set_xlabel("$n$")
+    ax.set_ylabel(r"$\langle(\Delta y)^2\rangle$")
+    ax.legend(frameon=False)
+    fig.tight_layout()
+    plt.show()
+
+.. figure:: images/nontwist_drift_msd.png
+    :align: center
+    :width: 80%
+
+    Mean squared displacement for fixed :math:`b = 0.83` (blue) and for the two drifts (green and red).
+
+For fixed :math:`b`, the displacement grows linearly. With a drift, it grows slowly at first and then faster and faster, because :math:`b_n` sets the size of the steps in :math:`y`.
+
 Available methods
 ~~~~~~~~~~~~~~~~~
 
@@ -417,10 +558,16 @@ These methods are available:
 - ``step``, ``trajectory``, and ``bifurcation_diagram``
 - ``lyapunov``, ``finite_time_lyapunov``, ``CLV``, and ``CLV_angles``
 - ``SALI``, ``LDI``, and ``GALI``
+- ``escape_analysis`` and ``survival_probability``
+- ``diffusion_coefficient``, ``average_in_time``, ``cumulative_average``, ``root_mean_squared``, ``mean_squared_displacement``, and ``ensemble_time_average``
+- ``recurrence_times``, ``recurrence_matrix``, ``recurrence_time_entropy``, and ``finite_time_recurrence_time_entropy``
+- ``hurst_exponent`` and ``finite_time_hurst_exponent``
 
 ``trajectory`` returns an ensemble with shape ``(num_initial_conditions, sample_size, system_dimension)`` by default. Pass ``concatenate=True`` to join the trajectories into one array.
 
-Fixed points, periodic orbits, invariant manifolds, and rotation numbers are not defined for a map that changes at every iteration, so the methods that compute them raise ``NotImplementedError``. So do ``available_models`` and ``info``, because there are no built-in non-autonomous models.
+The recurrence methods compare only the coordinates of the states, so a state recurs when the orbit comes back to it at any iteration number.
+
+Fixed points, periodic orbits, invariant sets, and rotation numbers are not defined for a map that changes at every iteration, so the methods that compute them, including ``build_pseudo_orbit``, raise ``NotImplementedError``. So do ``available_models`` and ``info``, because there are no built-in non-autonomous models.
 
 References
 ~~~~~~~~~~

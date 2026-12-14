@@ -32,6 +32,7 @@
 - **Bifurcation diagrams**, **Poincaré sections**, and **stroboscopic maps** for analyzing system trajectories.
 - **Symplectic integrators** for analyzing Hamiltonian systems.
 - **Billiards**, with built-in and user-defined boundaries and selectable collision solvers.
+- **Non-autonomous maps**, which change with the iteration number, such as maps with a drifting parameter.
 - **Linear dependence index** for chaos detection.
 - **Recurrence plots** and recurrence time statistics.
 - Chaos indicators based on **weighted Birkhoff averages**.
