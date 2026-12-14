@@ -92,7 +92,6 @@ def _not_available(name: str, reason: str) -> Callable:
 
 
 _NO_FIXED_POINTS = "the map changes at every iteration, so it has no fixed orbits"
-_NOT_YET = "it is not supported yet"
 
 
 class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
@@ -132,9 +131,12 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
     - Every orbit starts at iteration `initial_time`. Use
       :py:meth:`set_initial_time` to start at another iteration.
     - :py:meth:`step` applies the map at iteration `initial_time`.
-    - Methods that rely on fixed or periodic orbits, on invariant manifolds,
-      or on a frequency map raise `NotImplementedError`, as do the built-in
-      model methods `available_models` and `info`.
+    - Times that count iterations, such as `total_time`, `transient_time`,
+      `sample_times`, and escape times, count them from the initial condition,
+      not from `n = 0`.
+    - Methods that rely on fixed or periodic orbits, on invariant sets, or on
+      a frequency map raise `NotImplementedError`, as do the built-in model
+      methods `available_models` and `info`.
 
     Examples
     --------
@@ -194,8 +196,8 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
             parameters=parameters,
             number_of_parameters=number_of_parameters,
         )
-        # Deviation vectors have no time component.
-        self._tangent_dimension = self.__dimension
+        # The time is not one of the coordinates of the system.
+        self._physical_dimension = self.__dimension
 
     def set_initial_time(self, initial_time: int_t) -> None:
         """
@@ -604,6 +606,329 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
         )
         return self.__strip_last_state(result, return_last_state)
 
+    def escape_analysis(
+        self,
+        u: numeric_like_t,
+        max_time: int_t,
+        exits: (
+            NDArray[np.float64]
+            | Sequence[Sequence[float]]
+            | Sequence[NDArray[np.float64]]
+        ),
+        parameters: numeric_like_t | None = None,
+        escape: str = "entering",
+        hole_size: numeric_like_t | None = None,
+        periods: numeric_like_t | None = None,
+    ) -> Tuple[int, int_t]:
+        """
+        Compute the escape index and the escape time of an orbit.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.escape_analysis`. The orbit starts
+        at iteration `initial_time`, and the escape time counts iterations
+        from it.
+        """
+        return super().escape_analysis(
+            self.__extend(u),
+            max_time,
+            exits,
+            parameters=parameters,
+            escape=escape,
+            hole_size=hole_size,
+            periods=periods,
+        )
+
+    def diffusion_coefficient(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        axis: int_t = 1,
+    ) -> np.float64:
+        """
+        Compute the diffusion coefficient of an ensemble.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.diffusion_coefficient`. Every initial condition
+        starts at iteration `initial_time`.
+        """
+        return super().diffusion_coefficient(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            axis=axis,
+        )
+
+    def average_in_time(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        sample_times: NDArray[np.integer] | Sequence[int_t] | None = None,
+        axis: int_t = 1,
+    ) -> NDArray[np.float64]:
+        """
+        Compute the ensemble average of a coordinate at each time.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.average_in_time`. Every initial condition
+        starts at iteration `initial_time`.
+        """
+        return super().average_in_time(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            sample_times=sample_times,
+            axis=axis,
+        )
+
+    def cumulative_average(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        sample_times: NDArray[np.integer] | Sequence[int_t] | None = None,
+        axis: int_t = 1,
+    ) -> NDArray[np.float64]:
+        """
+        Compute the ensemble average of the running mean of a coordinate.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.cumulative_average`. Every initial condition
+        starts at iteration `initial_time`.
+        """
+        return super().cumulative_average(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            sample_times=sample_times,
+            axis=axis,
+        )
+
+    def root_mean_squared(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        sample_times: NDArray[np.integer] | Sequence[int_t] | None = None,
+        axis: int_t = 1,
+    ) -> NDArray[np.float64]:
+        """
+        Compute the root mean square of a coordinate up to each time.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.root_mean_squared`. Every initial condition
+        starts at iteration `initial_time`.
+        """
+        return super().root_mean_squared(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            sample_times=sample_times,
+            axis=axis,
+        )
+
+    def mean_squared_displacement(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        sample_times: NDArray[np.integer] | Sequence[int_t] | None = None,
+        axis: int_t = 1,
+    ) -> NDArray[np.float64]:
+        """
+        Compute the mean squared displacement of an ensemble.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.mean_squared_displacement`. Every initial condition
+        starts at iteration `initial_time`.
+        """
+        return super().mean_squared_displacement(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            sample_times=sample_times,
+            axis=axis,
+        )
+
+    def ensemble_time_average(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        axis: int_t = 1,
+    ) -> NDArray[np.float64]:
+        """
+        Compute the time average of each orbit minus the ensemble mean.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.ensemble_time_average`. Every initial condition
+        starts at iteration `initial_time`.
+        """
+        return super().ensemble_time_average(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            axis=axis,
+        )
+
+    def recurrence_times(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        eps: numeric_t = 1e-2,
+        transient_time: int_t | None = None,
+        periods: numeric_like_t | None = None,
+    ) -> NDArray[np.int64]:
+        """
+        Compute the recurrence times to the neighborhood of a point.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.recurrence_times`. The state recurs
+        when its coordinates come back, at any iteration number.
+        """
+        return super().recurrence_times(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            eps=eps,
+            transient_time=transient_time,
+            periods=periods,
+        )
+
+    def recurrence_matrix(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        transient_time: int_t | None = None,
+        **kwargs: Any,
+    ) -> NDArray[np.uint8]:
+        """
+        Compute the recurrence matrix of a trajectory.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.recurrence_matrix`. Two states are
+        recurrent when their coordinates are close, at any iteration numbers.
+        """
+        return super().recurrence_matrix(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            transient_time=transient_time,
+            **kwargs,
+        )
+
+    def recurrence_time_entropy(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        transient_time: int_t | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """
+        Compute the recurrence time entropy (RTE) of a trajectory.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.recurrence_time_entropy`. States are
+        compared as in :py:meth:`recurrence_matrix`.
+        """
+        result = super().recurrence_time_entropy(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            transient_time=transient_time,
+            **kwargs,
+        )
+        if kwargs.get("return_final_state", False):
+            rte, final_state, *others = result
+            return (rte, final_state[:-1], *others)
+        return result
+
+    def finite_time_recurrence_time_entropy(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        finite_time: int_t,
+        parameters: numeric_like_t | None = None,
+        return_points: bool = False,
+        **kwargs: Any,
+    ) -> NDArray[np.float64] | tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """
+        Compute the recurrence time entropy in consecutive windows.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.finite_time_recurrence_time_entropy`.
+        Each window starts where the previous one ends.
+        """
+        result = super().finite_time_recurrence_time_entropy(
+            self.__extend(u),
+            total_time,
+            finite_time,
+            parameters=parameters,
+            return_points=return_points,
+            **kwargs,
+        )
+        if return_points:
+            rte, points = result
+            return rte, points[:, :-1]
+        return result
+
+    def hurst_exponent(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        wmin: int_t = 2,
+        transient_time: int_t | None = None,
+    ) -> float | NDArray[np.float64]:
+        """
+        Estimate the Hurst exponent of each coordinate of a trajectory.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.hurst_exponent`. The orbit starts at
+        iteration `initial_time`.
+        """
+        result = super().hurst_exponent(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            wmin=wmin,
+            transient_time=transient_time,
+        )
+        return result if self.__dimension == 1 else result[:-1]
+
+    def finite_time_hurst_exponent(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        finite_time: int_t,
+        parameters: numeric_like_t | None = None,
+        wmin: int_t = 2,
+        return_points: bool = False,
+    ) -> NDArray[np.float64] | tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """
+        Estimate the Hurst exponents in consecutive windows.
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.finite_time_hurst_exponent`. Each
+        window starts where the previous one ends.
+        """
+        result = super().finite_time_hurst_exponent(
+            self.__extend(u),
+            total_time,
+            finite_time,
+            parameters=parameters,
+            wmin=wmin,
+            return_points=return_points,
+        )
+        if return_points:
+            exponents, points = result
+            return exponents[:, :-1], points[:, :-1]
+        return result[:, :-1]
+
     @classmethod
     def available_models(cls) -> None:
         """Not available: non-autonomous maps have no built-in models."""
@@ -638,22 +963,8 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
     )
     classify_stability = _not_available("classify_stability", _NO_FIXED_POINTS)
     manifold = _not_available("manifold", _NO_FIXED_POINTS)
-
-    # Orbit statistics (next stage).
-    build_pseudo_orbit = _not_available("build_pseudo_orbit", _NOT_YET)
-    escape_analysis = _not_available("escape_analysis", _NOT_YET)
-    survival_probability = _not_available("survival_probability", _NOT_YET)
-    diffusion_coefficient = _not_available("diffusion_coefficient", _NOT_YET)
-    average_in_time = _not_available("average_in_time", _NOT_YET)
-    cumulative_average = _not_available("cumulative_average", _NOT_YET)
-    root_mean_squared = _not_available("root_mean_squared", _NOT_YET)
-    mean_squared_displacement = _not_available("mean_squared_displacement", _NOT_YET)
-    ensemble_time_average = _not_available("ensemble_time_average", _NOT_YET)
-    recurrence_times = _not_available("recurrence_times", _NOT_YET)
-    recurrence_matrix = _not_available("recurrence_matrix", _NOT_YET)
-    recurrence_time_entropy = _not_available("recurrence_time_entropy", _NOT_YET)
-    finite_time_recurrence_time_entropy = _not_available(
-        "finite_time_recurrence_time_entropy", _NOT_YET
+    build_pseudo_orbit = _not_available(
+        "build_pseudo_orbit",
+        "it approximates an invariant set, which a map that changes at every "
+        "iteration does not have",
     )
-    hurst_exponent = _not_available("hurst_exponent", _NOT_YET)
-    finite_time_hurst_exponent = _not_available("finite_time_hurst_exponent", _NOT_YET)
