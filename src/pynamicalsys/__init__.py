@@ -17,6 +17,9 @@
 
 from pynamicalsys.core.discrete_dynamical_systems import DiscreteDynamicalSystem
 from pynamicalsys.core.billiards import Billiard
+from pynamicalsys.core.non_autonomous_discrete_dynamical_systems import (
+    NonAutonomousDiscreteDynamicalSystem,
+)
 
 from pynamicalsys.core.continuous_dynamical_systems import ContinuousDynamicalSystem
 from pynamicalsys.core.hamiltonian_systems import HamiltonianSystem
@@ -28,6 +31,7 @@ from .__version__ import __version__
 __all__ = [
     "DiscreteDynamicalSystem",
     "Billiard",
+    "NonAutonomousDiscreteDynamicalSystem",
     "ContinuousDynamicalSystem",
     "HamiltonianSystem",
     "PlotStyler",

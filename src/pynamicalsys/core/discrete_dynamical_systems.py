@@ -676,6 +676,11 @@ class DiscreteDynamicalSystem:
                 "Must specify either a model name or custom mapping function with its dimension and parameters or number of paramters."
             )
 
+        # Number of leading coordinates of the state that belong to the system.
+        # A subclass that adds a coordinate to the state sets it to the
+        # original dimension.
+        self._physical_dimension: int = self.__system_dimension
+
     @classmethod
     def available_models(cls) -> List[str]:
         """Return a list of available models."""
@@ -2787,15 +2792,15 @@ class DiscreteDynamicalSystem:
                 raise ValueError("every entry of hole_size must be positive")
 
             if exits_arr.ndim == 1:
-                if exits_arr.shape[0] != self.__system_dimension:
+                if exits_arr.shape[0] != self._physical_dimension:
                     raise ValueError(
-                        f"single exit center must have length {self.__system_dimension}"
+                        f"single exit center must have length {self._physical_dimension}"
                     )
-                exits_arr = exits_arr.reshape(1, self.__system_dimension)
+                exits_arr = exits_arr.reshape(1, self._physical_dimension)
             elif exits_arr.ndim == 2:
-                if exits_arr.shape[1] != self.__system_dimension:
+                if exits_arr.shape[1] != self._physical_dimension:
                     raise ValueError(
-                        f"exit centers must have shape (n_exits, {self.__system_dimension})"
+                        f"exit centers must have shape (n_exits, {self._physical_dimension})"
                     )
             else:
                 raise ValueError(
@@ -2808,19 +2813,19 @@ class DiscreteDynamicalSystem:
             except ValueError as e:
                 raise ValueError(
                     "hole_size must be a scalar or have shape "
-                    f"({self.__system_dimension},), ({exits_arr.shape[0]}, 1), or "
-                    f"({exits_arr.shape[0]}, {self.__system_dimension}), "
+                    f"({self._physical_dimension},), ({exits_arr.shape[0]}, 1), or "
+                    f"({exits_arr.shape[0]}, {self._physical_dimension}), "
                     f"got {hole_size_arr.shape}"
                 ) from e
 
             if periods is None:
-                periods_arr = np.full(self.__system_dimension, np.inf)
+                periods_arr = np.full(self._physical_dimension, np.inf)
                 periods_arr[0] = 2.0 * np.pi
             else:
                 periods_arr = np.atleast_1d(np.asarray(periods, dtype=np.float64))
-                if periods_arr.shape != (self.__system_dimension,):
+                if periods_arr.shape != (self._physical_dimension,):
                     raise ValueError(
-                        f"periods must have shape ({self.__system_dimension},), "
+                        f"periods must have shape ({self._physical_dimension},), "
                         f"got {periods_arr.shape}"
                     )
                 if np.any(periods_arr <= 0):
@@ -2829,7 +2834,7 @@ class DiscreteDynamicalSystem:
             lower = exits_arr - hole_size_arr / 2.0
             upper = exits_arr + hole_size_arr / 2.0
             holes = np.empty(
-                (exits_arr.shape[0], self.__system_dimension, 2), dtype=np.float64
+                (exits_arr.shape[0], self._physical_dimension, 2), dtype=np.float64
             )
             holes[:, :, 0] = lower
             holes[:, :, 1] = upper
@@ -2843,9 +2848,9 @@ class DiscreteDynamicalSystem:
                 periods=periods_arr,
             )
 
-        if exits_arr.ndim != 2 or exits_arr.shape != (self.__system_dimension, 2):
+        if exits_arr.ndim != 2 or exits_arr.shape != (self._physical_dimension, 2):
             raise ValueError(
-                f"for escape='exiting', exits must have shape ({self.__system_dimension}, 2)"
+                f"for escape='exiting', exits must have shape ({self._physical_dimension}, 2)"
             )
 
         if np.any(exits_arr[:, 0] > exits_arr[:, 1]):
@@ -2975,7 +2980,7 @@ class DiscreteDynamicalSystem:
 
         if u_arr.ndim != 2:
             raise ValueError(
-                f"u must be a 2D array of shape (num_ic, {self.__system_dimension})"
+                f"u must be a 2D array of shape (num_ic, {self._physical_dimension})"
             )
 
         if parameters is None and self.__parameters is not None:
@@ -2985,7 +2990,7 @@ class DiscreteDynamicalSystem:
         )
 
         validate_non_negative(total_time, "total_time", Integral)
-        validate_axis(axis, self.__system_dimension)
+        validate_axis(axis, self._physical_dimension)
 
         return diffusion_coefficient(
             u0=u_arr,
@@ -3036,7 +3041,7 @@ class DiscreteDynamicalSystem:
 
         if u_arr.ndim != 2:
             raise ValueError(
-                f"u must be a 2D array of shape (num_ic, {self.__system_dimension})"
+                f"u must be a 2D array of shape (num_ic, {self._physical_dimension})"
             )
 
         if parameters is None and self.__parameters is not None:
@@ -3046,7 +3051,7 @@ class DiscreteDynamicalSystem:
         )
 
         validate_non_negative(total_time, "total_time", Integral)
-        validate_axis(axis, self.__system_dimension)
+        validate_axis(axis, self._physical_dimension)
 
         sample_times_arr: NDArray[np.int64] | None = None
         if sample_times is not None:
@@ -3110,7 +3115,7 @@ class DiscreteDynamicalSystem:
 
         if u_arr.ndim != 2:
             raise ValueError(
-                f"u must be a 2D array of shape (num_ic, {self.__system_dimension})"
+                f"u must be a 2D array of shape (num_ic, {self._physical_dimension})"
             )
 
         if parameters is None and self.__parameters is not None:
@@ -3120,7 +3125,7 @@ class DiscreteDynamicalSystem:
         )
 
         validate_non_negative(total_time, "total_time", Integral)
-        validate_axis(axis, self.__system_dimension)
+        validate_axis(axis, self._physical_dimension)
 
         sample_times_arr: NDArray[np.int64] | None = None
         if sample_times is not None:
@@ -3187,7 +3192,7 @@ class DiscreteDynamicalSystem:
 
         if u_arr.ndim != 2:
             raise ValueError(
-                f"u must be a 2D array of shape (num_ic, {self.__system_dimension})"
+                f"u must be a 2D array of shape (num_ic, {self._physical_dimension})"
             )
 
         if parameters is None and self.__parameters is not None:
@@ -3197,7 +3202,7 @@ class DiscreteDynamicalSystem:
         )
 
         validate_non_negative(total_time, "total_time", Integral)
-        validate_axis(axis, self.__system_dimension)
+        validate_axis(axis, self._physical_dimension)
 
         sample_times_arr: NDArray[np.int64] | None = None
         if sample_times is not None:
@@ -3258,7 +3263,7 @@ class DiscreteDynamicalSystem:
 
         if u_arr.ndim != 2:
             raise ValueError(
-                f"u must be a 2D array of shape (num_ic, {self.__system_dimension})"
+                f"u must be a 2D array of shape (num_ic, {self._physical_dimension})"
             )
 
         if parameters is None and self.__parameters is not None:
@@ -3268,7 +3273,7 @@ class DiscreteDynamicalSystem:
         )
 
         validate_non_negative(total_time, "total_time", Integral)
-        validate_axis(axis, self.__system_dimension)
+        validate_axis(axis, self._physical_dimension)
 
         sample_times_arr: NDArray[np.int64] | None = None
         if sample_times is not None:
@@ -3318,7 +3323,7 @@ class DiscreteDynamicalSystem:
 
         if u_arr.ndim != 2:
             raise ValueError(
-                f"u must be a 2D array of shape (num_ic, {self.__system_dimension})"
+                f"u must be a 2D array of shape (num_ic, {self._physical_dimension})"
             )
 
         if parameters is None and self.__parameters is not None:
@@ -3328,7 +3333,7 @@ class DiscreteDynamicalSystem:
         )
 
         validate_non_negative(total_time, "total_time", Integral)
-        validate_axis(axis, self.__system_dimension)
+        validate_axis(axis, self._physical_dimension)
 
         return ensemble_time_average(
             u=u_arr,
@@ -3446,12 +3451,12 @@ class DiscreteDynamicalSystem:
         validate_positive(eps, "eps", Real)
 
         if periods is None:
-            periods_arr = np.full(self.__system_dimension, np.inf)
+            periods_arr = np.full(self._physical_dimension, np.inf)
         else:
             periods_arr = np.atleast_1d(np.asarray(periods, dtype=np.float64))
-            if periods_arr.shape != (self.__system_dimension,):
+            if periods_arr.shape != (self._physical_dimension,):
                 raise ValueError(
-                    f"periods must have shape ({self.__system_dimension},), "
+                    f"periods must have shape ({self._physical_dimension},), "
                     f"got {periods_arr.shape}"
                 )
             if np.any(periods_arr <= 0):
@@ -3765,6 +3770,11 @@ class DiscreteDynamicalSystem:
         Notes
         -----
         - Sample times are automatically sorted and deduplicated.
+        - Iteration `n` contributes the Jacobian at `u_n`, so the first one is
+          evaluated at the initial condition (after the transient, if any). If
+          the Jacobian is singular there, such as at `x = 0.5` in the logistic
+          map, an exponent can be `-inf`. Discard one iteration with
+          `transient_time=1` to leave that point out.
 
         References
         ----------
@@ -3810,7 +3820,7 @@ class DiscreteDynamicalSystem:
             raise ValueError("method must be 'ER', 'QR', or 'QR_HH'")
 
         # Validate method for system dimension
-        if method == "ER" and self.__system_dimension > 2:
+        if method == "ER" and self._physical_dimension > 2:
             raise ValueError("method ER is only valid for 2 dimensional systems.")
 
         sample_times_arr: NDArray[np.int64] | None = None
@@ -3834,10 +3844,10 @@ class DiscreteDynamicalSystem:
                 sample_times_arr = np.arange(1, sample_size + 1, dtype=np.int64)
 
         if num_exponents is None:
-            num_exponents = self.__system_dimension
+            num_exponents = self._physical_dimension
         else:
             validate_positive(num_exponents, "num_exponents", Integral)
-            if num_exponents > self.__system_dimension:
+            if num_exponents > self._physical_dimension:
                 raise ValueError("num_exponents must be <= system_dimension")
 
         validate_positive(log_base, "log_base", Real)
@@ -3848,7 +3858,7 @@ class DiscreteDynamicalSystem:
             raise TypeError("seed must be an integer")
 
         # Dispatch to appropriate computation
-        if self.__system_dimension == 1:
+        if self._physical_dimension == 1:
             result, u = lyapunov_1D(
                 u,
                 parameters,
@@ -3900,6 +3910,7 @@ class DiscreteDynamicalSystem:
                     transient_time,
                     log_base,
                     seed,
+                    self._physical_dimension,
                 )
 
         if return_history:
@@ -4081,14 +4092,14 @@ class DiscreteDynamicalSystem:
         method = method.upper()
         if method not in ("ER", "QR", "QR_HH"):
             raise ValueError("method must be 'ER', 'QR', or 'QR_HH'")
-        if method == "ER" and self.__system_dimension != 2:
+        if method == "ER" and self._physical_dimension != 2:
             raise ValueError("method ER is only valid for 2 dimensional systems.")
 
         if num_exponents is None:
-            num_exponents = self.__system_dimension
+            num_exponents = self._physical_dimension
         else:
             validate_positive(num_exponents, "num_exponents", Integral)
-            if num_exponents > self.__system_dimension:
+            if num_exponents > self._physical_dimension:
                 raise ValueError("num_exponents must be <= system_dimension")
 
         validate_positive(log_base, "log_base", Real)
@@ -4114,6 +4125,7 @@ class DiscreteDynamicalSystem:
             log_base=log_base,
             return_points=return_points,
             seed=seed,
+            tangent_dimension=self._physical_dimension,
         )
 
     def CLV(
@@ -4201,9 +4213,9 @@ class DiscreteDynamicalSystem:
         F. Ginelli et al., Characterizing dynamics with covariant Lyapunov
         vectors, Phys. Rev. Lett. 99, 130601 (2007).
         """
-        if self.__system_dimension < 2:
+        if self._physical_dimension < 2:
             raise ValueError(
-                f"System dimension must be >= 2 to compute CLVs, got {self.__system_dimension}."
+                f"System dimension must be >= 2 to compute CLVs, got {self._physical_dimension}."
             )
 
         u_arr: NDArray[np.float64] = validate_initial_conditions(
@@ -4222,10 +4234,10 @@ class DiscreteDynamicalSystem:
         validate_non_negative(tail_time, "tail_time", Integral)
 
         if num_clvs is None:
-            num_clvs = self.__system_dimension
+            num_clvs = self._physical_dimension
         else:
             validate_positive(num_clvs, "num_clvs", Integral)
-            if num_clvs > self.__system_dimension:
+            if num_clvs > self._physical_dimension:
                 raise ValueError("num_clvs must be <= system_dimension")
 
         if not isinstance(seed, Integral):
@@ -4331,9 +4343,9 @@ class DiscreteDynamicalSystem:
         Pairwise CLV angles are more fine-grained but less geometrically complete
         than subspace angles.
         """
-        if self.__system_dimension < 2:
+        if self._physical_dimension < 2:
             raise ValueError(
-                f"System dimension must be >= 2 to compute CLV angles, got {self.__system_dimension}."
+                f"System dimension must be >= 2 to compute CLV angles, got {self._physical_dimension}."
             )
 
         if (not subspaces) and (not pairs):
@@ -4363,7 +4375,7 @@ class DiscreteDynamicalSystem:
         if not isinstance(use_abs, bool):
             raise TypeError("use_abs must be a boolean")
 
-        num_clvs = self.__system_dimension
+        num_clvs = self._physical_dimension
         subspaces_valid = validate_clv_subspaces(subspaces, num_clvs)
         pairs_valid = validate_clv_pairs(pairs, num_clvs)
 
@@ -4381,6 +4393,7 @@ class DiscreteDynamicalSystem:
             tail_time=tail_time,
             seed=seed,
             use_abs=use_abs,
+            num_clvs=num_clvs,
         )
 
     def hurst_exponent(
@@ -4474,7 +4487,7 @@ class DiscreteDynamicalSystem:
             transient_time=transient_time,
         )
 
-        if self.__system_dimension == 1:
+        if self._physical_dimension == 1:
             return float(result[0])
 
         return result
@@ -4659,6 +4672,7 @@ class DiscreteDynamicalSystem:
         Raises
         ------
         ValueError
+            - If the system dimension is less than 2.
             - If `u` is not compatible with the system dimension.
             - If `parameters` does not match the expected number of parameters.
             - If `total_time` is negative.
@@ -4711,6 +4725,11 @@ class DiscreteDynamicalSystem:
         ... )
         """
 
+        if self._physical_dimension < 2:
+            raise ValueError(
+                f"System dimension must be >= 2 to compute SALI, got {self._physical_dimension}."
+            )
+
         u = validate_initial_conditions(
             u, self.__system_dimension, allow_ensemble=False
         )
@@ -4759,6 +4778,7 @@ class DiscreteDynamicalSystem:
             transient_time=transient_time,
             tol=threshold,
             seed=seed,
+            tangent_dimension=self._physical_dimension,
         )
 
         if return_history:
@@ -4925,8 +4945,8 @@ class DiscreteDynamicalSystem:
         validate_transient_time(transient_time, total_time, Integral)
 
         validate_positive(k, "k", Integral)
-        if k < 2 or k > self.__system_dimension:
-            raise ValueError(f"k must be in range [2, {self.__system_dimension}]")
+        if k < 2 or k > self._physical_dimension:
+            raise ValueError(f"k must be in range [2, {self._physical_dimension}]")
 
         sample_times_arr: NDArray[np.int64] | None = None
         if sample_times is not None and not return_history:
@@ -4967,6 +4987,7 @@ class DiscreteDynamicalSystem:
             transient_time=transient_time,
             tol=threshold,
             seed=seed,
+            tangent_dimension=self._physical_dimension,
         )
 
         if return_history:
@@ -5173,8 +5194,8 @@ class DiscreteDynamicalSystem:
             raise ValueError("method must be 'DET', 'QR', or 'QR_HH'")
 
         validate_positive(k, "k", Integral)
-        if k < 2 or k > self.__system_dimension:
-            raise ValueError(f"k must be in range [2, {self.__system_dimension}]")
+        if k < 2 or k > self._physical_dimension:
+            raise ValueError(f"k must be in range [2, {self._physical_dimension}]")
 
         sample_times_arr: NDArray[np.int64] | None = None
         if sample_times is not None and not return_history:
@@ -5216,6 +5237,7 @@ class DiscreteDynamicalSystem:
             transient_time=transient_time,
             tol=threshold,
             seed=seed,
+            tangent_dimension=self._physical_dimension,
         )
 
         if return_history:
@@ -5315,6 +5337,7 @@ class DiscreteDynamicalSystem:
             total_time -= transient_time
 
         time_series = generate_trajectory(u, parameters, total_time, self.__mapping)
+        time_series = time_series[:, : self._physical_dimension]
         eps = calculate_threshold(time_series, config)
 
         # Recurrence matrix calculation
@@ -5420,6 +5443,7 @@ class DiscreteDynamicalSystem:
             total_time=total_time,
             mapping=self.__mapping,
             transient_time=transient_time,
+            num_coordinates=self._physical_dimension,
             **kwargs,
         )
 
@@ -5542,5 +5566,6 @@ class DiscreteDynamicalSystem:
             finite_time=finite_time,
             mapping=self.__mapping,
             return_points=return_points,
+            num_coordinates=self._physical_dimension,
             **kwargs,
         )

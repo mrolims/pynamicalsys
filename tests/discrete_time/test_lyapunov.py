@@ -22,6 +22,7 @@ about which is which, because they justify very different tolerances.
 
 import numpy as np
 import pytest
+from numba import njit
 
 from pynamicalsys import DiscreteDynamicalSystem as DDS
 
@@ -392,3 +393,74 @@ def test_finite_time_windows_agree_between_methods():
     # The first window still depends on the initial frame of each method.
     np.testing.assert_allclose(windows["QR_HH"][1:], windows["QR"][1:], rtol=0, atol=1e-10)
     np.testing.assert_allclose(windows["ER"][1:], windows["QR"][1:], rtol=0, atol=1e-10)
+
+
+# The Jacobian of each iteration is evaluated at the state it starts from.
+
+
+@njit
+def stretching_map(u, parameters):
+    return np.array([np.sin(3.0 * u[0]) + 0.3 * u[1], 0.5 * u[0]])
+
+
+@njit
+def stretching_map_jacobian(u, parameters, *args):
+    # Not the derivative of the map, only a matrix whose determinant varies.
+    return np.array([[3.0 * np.cos(3.0 * u[0]), 0.3], [0.5, 0.2 * (u[0] + 2.0)]])
+
+
+@pytest.mark.parametrize("transient_time", [None, 4])
+@pytest.mark.parametrize("method", ["ER", "QR", "QR_HH"])
+def test_exponents_use_the_jacobian_at_the_start_of_each_iteration(
+    method, transient_time
+):
+    """
+    The exponents add up to the mean of ln|det J(u_n)| for any starting
+    vectors. With a determinant that depends on the state, the sum shows which
+    states were used: u_0, ..., u_{N-1}, and not the last one, u_N. The
+    Jacobian does not have to be the one of the map for this.
+    """
+    u0, total_time = np.array([0.4, 0.2]), 12
+    start = 0 if transient_time is None else transient_time
+    states = [u0]
+    for _ in range(total_time):
+        states.append(stretching_map.py_func(states[-1], None))
+    log_det = [
+        np.log(abs(np.linalg.det(stretching_map_jacobian.py_func(u, None))))
+        for u in states[start:total_time]
+    ]
+
+    ds = DDS(
+        mapping=stretching_map,
+        jacobian=stretching_map_jacobian,
+        system_dimension=2,
+        parameters=[0.0],
+    )
+    common = dict(method=method, transient_time=transient_time)
+    spectrum, last_state = ds.lyapunov(
+        u0, total_time, return_last_state=True, **common
+    )
+    windows = ds.finite_time_lyapunov(u0, total_time, 4, **common)
+
+    np.testing.assert_allclose(spectrum.sum(), np.mean(log_det), atol=1e-12)
+    np.testing.assert_allclose(last_state, states[-1], atol=1e-14)
+    np.testing.assert_allclose(
+        windows.sum(axis=1),
+        np.reshape(log_det, (-1, 4)).mean(axis=1),
+        atol=1e-12,
+    )
+
+
+def test_one_dimensional_exponent_starts_at_the_initial_condition():
+    """x = 0.5 is the critical point of the logistic map, where f' = 0."""
+    ds = DDS(model="logistic map")
+    ds.set_parameters([3.9])
+
+    x, total = 0.2, 0.0
+    for _ in range(10):
+        total += np.log(abs(3.9 * (1.0 - 2.0 * x)))
+        x = 3.9 * x * (1.0 - x)
+    np.testing.assert_allclose(ds.lyapunov(0.2, 10), total / 10, atol=1e-13)
+
+    assert ds.lyapunov(0.5, 100) == -np.inf
+    assert np.isfinite(ds.lyapunov(0.5, 100, transient_time=1))

@@ -42,6 +42,9 @@ matches your system:
   :doc:`Hamiltonian-system tutorial <hs_tutorial>`.
 - **Billiards:** a particle reflecting at the boundary of a region, with built-in
   shapes or your own. Start with the :doc:`billiards page <dds_billiards>`.
+- **Non-autonomous maps:** maps that change with the iteration number, such as
+  maps with a drifting parameter. Start with the
+  :doc:`non-autonomous maps page <dds_non_autonomous>`.
 - **Existing data:** use :doc:`TimeSeriesMetrics <api/time_series_metrics>` for
   recurrence analysis and Hurst exponents, or
   :doc:`BasinMetrics <api/basin_metrics>` to quantify basin structure.
@@ -141,6 +144,7 @@ See :doc:`citation` for citation formats.
    api/cds
    api/hs
    api/billiards
+   api/non_autonomous
    api/basin_metrics
    api/time_series_metrics
    api/plot_styler

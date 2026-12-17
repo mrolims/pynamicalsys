@@ -22,6 +22,14 @@ from numba import njit
 
 
 @njit
+def pad_rows(M: NDArray[np.float64], num_rows: int) -> NDArray[np.float64]:
+    """Append rows of zeros to `M` until it has `num_rows` rows."""
+    padded = np.zeros((num_rows, M.shape[1]), dtype=np.float64)
+    padded[: M.shape[0]] = M
+    return padded
+
+
+@njit
 def qr(
     M: NDArray[np.float64],
 ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:

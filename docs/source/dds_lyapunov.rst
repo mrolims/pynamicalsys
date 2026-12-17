@@ -116,7 +116,7 @@ The returned spectrum contains one exponent for each state-space dimension. For 
 
 .. code-block:: text
 
-    Spectrum: [ 0.41927944 -1.62325225]
+    Spectrum: [ 0.41927031 -1.62324311]
     Spectrum sum: -1.203973
     Expected sum: -1.203973
 
@@ -166,9 +166,9 @@ The four-dimensional symplectic map preserves phase-space volume. Its Lyapunov s
 .. code-block:: text
 
     Final spectra:
-    [[ 8.73014565e-06  9.19746122e-06 -8.71500219e-06 -9.21260468e-06]
-     [ 9.46612085e-03  2.71086800e-04 -2.71526022e-04 -9.46568163e-03]]
-    Spectrum sums: [-1.10114283e-18  5.20417043e-18]
+    [[ 9.29919470e-06  7.86755921e-06 -7.16731411e-06 -9.99943980e-06]
+     [ 9.46559240e-03  2.71004303e-04 -2.72071928e-04 -9.46452477e-03]]
+    Spectrum sums: [-4.28598671e-19  1.56125113e-17]
 
 Plot the histories of the largest exponent and the sum of the full spectrum:
 
@@ -275,7 +275,7 @@ Numerical options
     ``"QR"`` (default) uses the package's modified Gram-Schmidt decomposition, ``"QR_HH"`` uses ``numpy.linalg.qr`` with Householder reflections, and ``"ER"`` uses the Eckmann-Ruelle algorithm, available only for two-dimensional maps. The Eckmann-Ruelle algorithm is the QR decomposition written in closed form for two dimensions, where the orthonormal frame is a rotation by a single angle. It gives the same exponents as ``"QR"``. In ``finite_time_lyapunov``, only the first window can differ, because the two methods start from different deviation vectors.
 
 ``transient_time``
-    Number of iterations discarded before the averages start. It defaults to zero in both methods. For ``finite_time_lyapunov``, the number of complete windows is ``(total_time - transient_time) // finite_time``, and iterations that do not fill a window are discarded.
+    Number of iterations discarded before the averages start. It defaults to zero in both methods, so the average includes the Jacobian at the initial condition. If that Jacobian is singular, as at :math:`x_0=0.5` in the logistic map, the exponent is :math:`-\infty`; use ``transient_time=1`` to leave that point out. For ``finite_time_lyapunov``, the number of complete windows is ``(total_time - transient_time) // finite_time``, and iterations that do not fill a window are discarded.
 
 ``finite_time``
     The window length of ``finite_time_lyapunov``, in iterations. Short windows resolve the local variability of the exponents, and long windows approach the asymptotic values. Over short windows, the exponents of a window are local stretching rates, so the values in a row need not be in decreasing order; column ``j`` is the rate along the ``j``-th deviation vector, which tends to the ``j``-th largest exponent as ``finite_time`` grows.

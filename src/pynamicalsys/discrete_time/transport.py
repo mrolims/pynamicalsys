@@ -372,7 +372,8 @@ def recurrence_times(
         Wrapping period of each coordinate, of shape ``(system_dimension,)``,
         with ``np.inf`` for coordinates that do not wrap. The distance to the
         reference point is measured modulo the period, so the box wraps around
-        the boundaries of periodic coordinates.
+        the boundaries of periodic coordinates. Only the first ``len(periods)``
+        coordinates of the state are compared.
     transient_time : Optional[int_t], optional
         Number of initial iterations discarded before defining the recurrence box.
 
@@ -392,7 +393,7 @@ def recurrence_times(
 
     reference = state.copy()
     half_eps = eps / 2.0
-    neq = len(state)
+    neq = len(periods)
 
     rt = 0
     rts = []

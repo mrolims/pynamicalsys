@@ -48,6 +48,7 @@ def RTE(
     total_time: int_t,
     mapping: map_t,
     transient_time: int_t | None = None,
+    num_coordinates: int | None = None,
     **kwargs: Any,
 ) -> rte_return_t:
     """
@@ -65,6 +66,9 @@ def RTE(
         System mapping function.
     transient_time : int_t | None, optional
         Number of initial iterations discarded before the computation.
+    num_coordinates : int | None, optional
+        Number of leading coordinates of the state compared in the recurrence
+        matrix. If None, all of them.
     **kwargs : Any
         Keyword arguments forwarded to `RTEConfig`.
 
@@ -103,8 +107,9 @@ def RTE(
         mapping=mapping,
     )
 
-    eps = calculate_threshold(time_series, config)
-    recmat = build_recurrence_matrix(time_series, float(eps), metric=config.metric)
+    coordinates = time_series[:, :num_coordinates]
+    eps = calculate_threshold(coordinates, config)
+    recmat = build_recurrence_matrix(coordinates, float(eps), metric=config.metric)
 
     p = white_vertline_distr(recmat, wmin=config.lmin)
     p = p[p > 0]
@@ -136,6 +141,7 @@ def finite_time_RTE(
     finite_time: int_t,
     mapping: map_t,
     return_points: bool = False,
+    num_coordinates: int | None = None,
     **kwargs: Any,
 ) -> NDArray[np.float64] | tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
@@ -155,6 +161,9 @@ def finite_time_RTE(
         System mapping function.
     return_points : bool, optional
         If True, also return the final phase-space point of each window.
+    num_coordinates : int | None, optional
+        Number of leading coordinates of the state compared in the recurrence
+        matrix. If None, all of them.
     **kwargs : Any
         Additional keyword arguments forwarded to ``RTE``.
 
@@ -188,6 +197,7 @@ def finite_time_RTE(
             mapping=mapping,
             transient_time=None,
             return_final_state=True,
+            num_coordinates=num_coordinates,
             **kwargs,
         )
 
