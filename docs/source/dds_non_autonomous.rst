@@ -557,7 +557,7 @@ These methods are available:
 
 - ``step``, ``trajectory``, and ``bifurcation_diagram``
 - ``lyapunov``, ``finite_time_lyapunov``, ``CLV``, and ``CLV_angles``
-- ``SALI``, ``LDI``, and ``GALI``
+- ``SALI``, ``LDI``, ``GALI``, and ``FLI``
 - ``escape_analysis`` and ``survival_probability``
 - ``diffusion_coefficient``, ``average_in_time``, ``cumulative_average``, ``root_mean_squared``, ``mean_squared_displacement``, and ``ensemble_time_average``
 - ``recurrence_times``, ``recurrence_matrix``, ``recurrence_time_entropy``, and ``finite_time_recurrence_time_entropy``

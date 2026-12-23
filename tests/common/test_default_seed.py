@@ -55,6 +55,7 @@ CASES = {
     "discrete SALI": (standard_map, lambda s, **k: s.SALI(U_D, 20, return_history=True, **k)),
     "discrete LDI": (standard_map, lambda s, **k: s.LDI(U_D, 20, 2, return_history=True, **k)),
     "discrete GALI": (standard_map, lambda s, **k: s.GALI(U_D, 20, 2, return_history=True, **k)),
+    "discrete FLI": (standard_map, lambda s, **k: s.FLI(U_D, 20, return_history=True, **k)),
     "continuous lyapunov": (lorenz, lambda s, **k: s.lyapunov(U_C, 2.0, **k)),
     "continuous CLV": (lorenz, lambda s, **k: s.CLV(U_C, 2.0, tail_time=1.0, **k)),
     "continuous CLV_angles": (
@@ -64,6 +65,7 @@ CASES = {
     "continuous SALI": (lorenz, lambda s, **k: s.SALI(U_C, 2.0, return_history=True, **k)),
     "continuous LDI": (lorenz, lambda s, **k: s.LDI(U_C, 2.0, 2, return_history=True, **k)),
     "continuous GALI": (lorenz, lambda s, **k: s.GALI(U_C, 2.0, 2, return_history=True, **k)),
+    "continuous FLI": (lorenz, lambda s, **k: s.FLI(U_C, 2.0, return_history=True, **k)),
     "Hamiltonian lyapunov": (henon_heiles, lambda s, **k: s.lyapunov(Q, P, 2.0, **k)),
     "Hamiltonian CLV": (henon_heiles, lambda s, **k: s.CLV(Q, P, 2.0, tail_time=1.0, **k)),
     "Hamiltonian CLV_angles": (
@@ -73,6 +75,7 @@ CASES = {
     "Hamiltonian SALI": (henon_heiles, lambda s, **k: s.SALI(Q, P, 2.0, return_history=True, **k)),
     "Hamiltonian LDI": (henon_heiles, lambda s, **k: s.LDI(Q, P, 2.0, 2, return_history=True, **k)),
     "Hamiltonian GALI": (henon_heiles, lambda s, **k: s.GALI(Q, P, 2.0, 2, return_history=True, **k)),
+    "Hamiltonian FLI": (henon_heiles, lambda s, **k: s.FLI(Q, P, 2.0, return_history=True, **k)),
 }
 
 
