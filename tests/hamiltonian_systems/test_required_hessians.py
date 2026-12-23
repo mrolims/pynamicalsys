@@ -27,6 +27,7 @@ METHODS = {
     "LDI": dict(k=2),
     "GALI": dict(k=2),
     "FLI": {},
+    "MEGNO": {},
 }
 
 
