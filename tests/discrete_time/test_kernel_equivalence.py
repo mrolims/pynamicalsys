@@ -4,7 +4,10 @@ The optimized discrete kernels against straightforward reference versions.
 The references below are the earlier implementations, which allocate at every
 step or reduce the ensemble in parallel. The optimized kernels must give the
 same bits on two-dimensional maps, and agree to round-off in higher
-dimensions, where the order of the sums in `J @ v` may differ from BLAS.
+dimensions.
+
+The references compute norms and matrix-vector products without BLAS, whose
+round-off depends on the platform.
 """
 
 import warnings
@@ -46,6 +49,19 @@ SEED = 13121989
 
 
 @njit
+def reference_norm(v):
+    return np.sqrt(np.sum(v**2))
+
+
+@njit
+def reference_product(J, v):
+    result = np.zeros(J.shape[0])
+    for col in range(J.shape[1]):
+        result += J[:, col] * v[col]
+    return result
+
+
+@njit
 def reference_lyapunov_qr(u, parameters, total_time, mapping, jacobian, k):
     np.random.seed(SEED)
     v = np.ascontiguousarray(np.random.rand(len(u), k))
@@ -55,7 +71,7 @@ def reference_lyapunov_qr(u, parameters, total_time, mapping, jacobian, k):
         J = np.ascontiguousarray(jacobian(u, parameters, mapping))
         u = np.ascontiguousarray(mapping(u, parameters))
         for i in range(k):
-            v[:, i] = J @ np.ascontiguousarray(v[:, i])
+            v[:, i] = reference_product(J, v[:, i])
         v, R = qr(v)
         exponents += np.log(np.abs(np.diag(R)))
     return exponents / total_time
@@ -71,10 +87,10 @@ def reference_sali(u, parameters, total_time, mapping, jacobian):
         J = np.ascontiguousarray(jacobian(u, parameters, mapping))
         u = mapping(u, parameters)
         for i in range(2):
-            v[:, i] = J @ np.ascontiguousarray(v[:, i])
-            v[:, i] /= np.linalg.norm(v[:, i])
+            v[:, i] = reference_product(J, v[:, i])
+            v[:, i] /= reference_norm(v[:, i])
         history[n] = min(
-            np.linalg.norm(v[:, 0] + v[:, 1]), np.linalg.norm(v[:, 0] - v[:, 1])
+            reference_norm(v[:, 0] + v[:, 1]), reference_norm(v[:, 0] - v[:, 1])
         )
     return history
 
@@ -89,8 +105,8 @@ def reference_gali_qr(u, parameters, total_time, mapping, jacobian, k):
         J = np.ascontiguousarray(jacobian(u, parameters, mapping))
         u = mapping(u, parameters)
         for i in range(k):
-            v[:, i] = J @ np.ascontiguousarray(v[:, i])
-            v[:, i] = v[:, i] / np.linalg.norm(v[:, i])
+            v[:, i] = reference_product(J, v[:, i])
+            v[:, i] = v[:, i] / reference_norm(v[:, i])
         v = np.ascontiguousarray(v)
         _, R = qr(v)
         history[n] = np.exp(np.sum(np.log(np.abs(np.diag(R)))))
