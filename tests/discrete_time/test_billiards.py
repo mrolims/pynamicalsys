@@ -14,11 +14,11 @@ import matplotlib
 
 matplotlib.use("Agg")
 
+import cloudpickle
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 from joblib import Parallel, delayed
-from joblib.externals import cloudpickle
 from numba import njit
 from scipy.integrate import quad
 from scipy.optimize import brentq
