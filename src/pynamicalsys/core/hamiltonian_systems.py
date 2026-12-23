@@ -2587,9 +2587,9 @@ class HamiltonianSystem:
         [1] P. M. Cincotta and C. Simó, "Simple tools to study global dynamics
             in non-axisymmetric galactic potentials - I", Astron. Astrophys.
             Suppl. Ser. 147, 205-228 (2000).
-        [2] P. M. Cincotta and C. M. Giordano, "Theory and applications of the
-            Mean Exponential Growth Factor of Nearby Orbits (MEGNO) method",
-            Lect. Notes Phys. 915, 93-128 (2016).
+        [2] P. M. Cincotta, C. M. Giordano, and C. Simó, "Phase space structure
+            of multi-dimensional systems by means of the mean exponential
+            growth factor of nearby orbits", Physica D 182, 151-178 (2003).
         [3] R. Barrio, W. Borczyk, and S. Breiter, "Spurious structures in chaos
             indicators maps", Chaos Solitons Fractals 40, 1697-1714 (2009).
 
