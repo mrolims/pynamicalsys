@@ -49,6 +49,7 @@ def ldi_k_sep(
     threshold: np.float64,
     integrator_traj_tan: symplectic_tangent_step_t,
     sample_steps: NDArray[np.int64] | None = None,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the Linear Dependence Index (LDI) for a separable Hamiltonian
@@ -92,6 +93,9 @@ def ldi_k_sep(
         Symplectic step for the trajectory and tangent dynamics.
     threshold : np.float64
         Early stopping threshold. Integration stops when LDI falls below this value.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(2 * dof, k)`.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -109,9 +113,12 @@ def ldi_k_sep(
     neq = 2 * dof
 
     np.random.seed(seed)
-    dv = -np.float64(1.0) + np.float64(2.0) * np.random.rand(neq, k)
-    dv, _ = qr(dv)
-    dv = np.ascontiguousarray(dv)
+    if deviation_vectors is None:
+        dv = -np.float64(1.0) + np.float64(2.0) * np.random.rand(neq, k)
+        dv, _ = qr(dv)
+        dv = np.ascontiguousarray(dv)
+    else:
+        dv = deviation_vectors.copy()
 
     history = np.zeros((num_steps, 2), dtype=np.float64)
     ldi_val = np.float64(0.0)
@@ -185,6 +192,7 @@ def ldi_k_imp(
     max_iter: int,
     integrator_traj_tan: symplectic_tangent_step_t,
     sample_steps: NDArray[np.int64] | None = None,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the Linear Dependence Index (LDI) for a general (possibly
@@ -228,6 +236,9 @@ def ldi_k_imp(
         Maximum Newton iterations per step.
     integrator_traj_tan : symplectic_tangent_step_t
         Symplectic step for the trajectory and tangent dynamics.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(2 * dof, k)`.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -245,9 +256,12 @@ def ldi_k_imp(
     neq = 2 * dof
 
     np.random.seed(seed)
-    dv = -np.float64(1.0) + np.float64(2.0) * np.random.rand(neq, k)
-    dv, _ = qr(dv)
-    dv = np.ascontiguousarray(dv)
+    if deviation_vectors is None:
+        dv = -np.float64(1.0) + np.float64(2.0) * np.random.rand(neq, k)
+        dv, _ = qr(dv)
+        dv = np.ascontiguousarray(dv)
+    else:
+        dv = deviation_vectors.copy()
 
     history = np.zeros((num_steps, 2), dtype=np.float64)
     ldi_val = np.float64(0.0)
