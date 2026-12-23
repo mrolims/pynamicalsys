@@ -124,6 +124,28 @@ def vector_norm(w: NDArray[np.float64]) -> float:
 
 
 @njit
+def vector_norm_by_id(w: NDArray[np.float64], norm_id: int) -> float:
+    """
+    Norm of a 1D array, selected by the integer code of `METRIC_IDS`.
+
+    The codes are those of the recurrence analysis: 0 for the supremum norm
+    (largest absolute component), 1 for the Manhattan norm, and 2 for the
+    Euclidean norm.
+    """
+    if norm_id == 2:
+        return vector_norm(w)
+
+    result = 0.0
+    if norm_id == 0:
+        for x in w:
+            result = max(result, abs(x))
+    else:
+        for x in w:
+            result += abs(x)
+    return result
+
+
+@njit
 def qr_inplace_log_diagonal(Q: NDArray[np.float64], log_diagonal: NDArray[np.float64]) -> None:
     """
     Orthonormalize the columns of `Q` in place with modified Gram-Schmidt.

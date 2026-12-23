@@ -606,6 +606,47 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
         )
         return self.__strip_last_state(result, return_last_state)
 
+    def FLI(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        return_history: bool = False,
+        sample_times: Sequence[int_t] | NDArray[np.integer] | None = None,
+        transient_time: int_t | None = None,
+        norm: str = "euclidean",
+        deviation_vector: numeric_like_t | None = None,
+        log_base: numeric_t = np.e,
+        seed: int_t = 13121989,
+        return_last_state: bool = False,
+    ) -> (
+        float
+        | NDArray[np.float64]
+        | tuple[float, NDArray[np.float64]]
+        | tuple[NDArray[np.float64], NDArray[np.float64]]
+    ):
+        """
+        Compute the Fast Lyapunov Indicator (FLI).
+
+        Takes the same arguments and returns the same values as
+        :py:meth:`DiscreteDynamicalSystem.FLI`. The orbit starts at iteration
+        `initial_time`.
+        """
+        result = super().FLI(
+            self.__extend(u),
+            total_time,
+            parameters=parameters,
+            return_history=return_history,
+            sample_times=sample_times,
+            transient_time=transient_time,
+            norm=norm,
+            deviation_vector=deviation_vector,
+            log_base=log_base,
+            seed=seed,
+            return_last_state=return_last_state,
+        )
+        return self.__strip_last_state(result, return_last_state)
+
     def escape_analysis(
         self,
         u: numeric_like_t,

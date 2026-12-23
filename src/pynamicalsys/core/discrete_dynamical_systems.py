@@ -96,6 +96,7 @@ from pynamicalsys.discrete_time.lyapunov import (
 from pynamicalsys.discrete_time.sali import sali
 from pynamicalsys.discrete_time.ldi import ldi_k
 from pynamicalsys.discrete_time.gali import gali_k
+from pynamicalsys.discrete_time.fli import fli
 from pynamicalsys.discrete_time.clv import compute_clvs, clv_angles
 from pynamicalsys.discrete_time.birkhoff import (
     default_observable,
@@ -164,6 +165,8 @@ from pynamicalsys.common.validators import (
     validate_axis,
     validate_clv_pairs,
     validate_clv_subspaces,
+    validate_norm,
+    initial_deviation_vector,
 )
 
 
@@ -258,7 +261,7 @@ class DiscreteDynamicalSystem:
 
     The class provides tools for orbit generation and nonlinear-dynamics
     analysis, including bifurcation diagrams, Lyapunov exponents, covariant
-    Lyapunov vectors (CLVs), SALI, LDI, GALI, recurrence-based diagnostics,
+    Lyapunov vectors (CLVs), SALI, LDI, GALI, FLI, recurrence-based diagnostics,
     Hurst exponent estimation, periodic orbits, invariant manifolds, transport,
     escape analysis, rotation numbers, weighted Birkhoff averages, and related
     discrete-time observables.
@@ -287,7 +290,7 @@ class DiscreteDynamicalSystem:
     - A system can be created either from a built-in model or from a custom
       mapping, but not both at the same time.
     - The Jacobian is optional for orbit-level computations, but it is required
-      for Lyapunov exponents, CLVs, SALI, LDI, GALI, and other tangent-space
+      for Lyapunov exponents, CLVs, SALI, LDI, GALI, FLI, and other tangent-space
       diagnostics.
     - A backward mapping is only needed for analyses that explicitly require
       inverse iteration, such as certain manifold computations.
@@ -5250,6 +5253,218 @@ class DiscreteDynamicalSystem:
         if return_last_state:
             return value, u
         return value
+
+    def FLI(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        return_history: bool = False,
+        sample_times: Sequence[int_t] | NDArray[np.integer] | None = None,
+        transient_time: int_t | None = None,
+        norm: str = "euclidean",
+        deviation_vector: numeric_like_t | None = None,
+        log_base: numeric_t = np.e,
+        seed: int_t = 13121989,
+        return_last_state: bool = False,
+    ) -> (
+        float
+        | NDArray[np.float64]
+        | Tuple[float, NDArray[np.float64]]
+        | Tuple[NDArray[np.float64], NDArray[np.float64]]
+    ):
+        """
+        Compute the Fast Lyapunov Indicator (FLI) for a discrete dynamical system.
+
+        The FLI is the logarithm of the growth of one deviation vector,
+        `log(||v(t)|| / ||v(0)||)`. It grows linearly with time for chaotic
+        trajectories and logarithmically for regular ones.
+
+        Parameters
+        ----------
+        u : numeric_like_t
+            Initial condition of shape `(d,)`, where `d` is the system dimension.
+        total_time : int_t
+            Total number of iterations, counted from the initial condition, so
+            it includes `transient_time`.
+        parameters : numeric_like_t | None, optional
+            System parameters passed to the mapping function. If None, the
+            parameters stored in the system are used.
+        return_history : bool, optional
+            If True, return the FLI after each sampled iteration. Otherwise,
+            return only the final value. Default is False.
+        sample_times : Sequence[int_t] | NDArray[np.integer] | None, optional
+            Iterations in `(transient_time, total_time]` at which the FLI is
+            recorded when `return_history=True`. They are counted from the
+            initial condition, like `total_time`, and are sorted with duplicates
+            removed. If None and `return_history=True`, the FLI is recorded at
+            every iteration after the transient.
+        transient_time : int_t | None, optional
+            Number of initial iterations to discard before evolving the
+            deviation vector. If None, no transient is discarded.
+        norm : {"euclidean", "manhattan", "supremum"}, optional
+            Norm of the deviation vector. `"supremum"` is the largest absolute
+            component of the vector, not the largest value over time. Default
+            is `"euclidean"`.
+        deviation_vector : numeric_like_t | None, optional
+            Initial deviation vector of shape `(d,)`. It must not be zero, and
+            only its direction matters. If None, a random direction is drawn
+            with `seed`.
+        log_base : numeric_t, optional
+            Base of the logarithm. Default is `np.e`.
+        seed : int_t, optional
+            Seed used to draw the deviation vector. It has no effect if
+            `deviation_vector` is given. Default is 13121989.
+        return_last_state : bool, optional
+            If True, also return the state of the system at `total_time`.
+
+        Returns
+        -------
+        float or NDArray[np.float64] or tuple
+            - If `return_history=False`, returns the final FLI as a scalar.
+            - If `return_history=True`, returns a 1D array with the FLI after
+              each sampled iteration. Without `sample_times`, it has length
+              `total_time - transient_time` and entry `i` corresponds to
+              iteration `transient_time + i + 1`. With `sample_times`, entry `i`
+              corresponds to the `i`-th sample time after sorting and removing
+              duplicates.
+            - If `return_last_state=True`, returns `(result, final_state)`,
+              where `result` is as described above.
+
+        Raises
+        ------
+        ValueError
+            - If `u` is not compatible with the system dimension.
+            - If `parameters` does not match the expected number of parameters.
+            - If `total_time` is negative.
+            - If `transient_time` is invalid.
+            - If `sample_times` is not a 1D array of integers, or contains values
+              outside `(transient_time, total_time]`.
+            - If `norm` is not one of the available norms.
+            - If `deviation_vector` has the wrong shape, is zero, or has
+              infinite or NaN components.
+            - If `log_base` is not positive or is 1.
+            - If `seed` is negative.
+        TypeError
+            - If `u` or `parameters` is not a scalar or array-like numeric object.
+            - If `total_time`, `transient_time`, or `seed` is not an integer.
+            - If `norm` is not a string.
+            - If `deviation_vector` is not numeric.
+            - If `log_base` is not a real number.
+
+        Warns
+        -----
+        UserWarning
+            If `sample_times` is passed without `return_history=True`. It is
+            ignored.
+
+        Notes
+        -----
+        - The FLI depends on the direction of the initial deviation vector.
+          With the default `seed`, every initial condition uses the same one.
+          On a grid of initial conditions, a single vector can create patterns
+          that do not belong to the dynamics. The largest FLI over the vectors
+          of an orthonormal basis reduces this dependence (Lega, Guzzo, and
+          Froeschlé, 2016).
+        - The regular value grows with time, so the FLIs of different orbits
+          are comparable only at the same `total_time`.
+        - The FLI is also defined with the supremum over time, which reduces its
+          oscillations. Apply `np.maximum.accumulate` to the full history to
+          obtain it.
+        - If the deviation vector becomes exactly zero, as on a superstable
+          orbit, the FLI is `-inf`.
+
+        References
+        ----------
+        [1] C. Froeschlé, E. Lega, and R. Gonczi, "Fast Lyapunov indicators.
+            Application to asteroidal motion", Celest. Mech. Dyn. Astron. 67,
+            41-62 (1997).
+        [2] C. Froeschlé and E. Lega, "On the structure of symplectic mappings.
+            The fast Lyapunov indicator: a very sensitive tool", Celest. Mech.
+            Dyn. Astron. 78, 167-195 (2000).
+        [3] E. Lega, M. Guzzo, and C. Froeschlé, "Theory and applications of the
+            fast Lyapunov indicator (FLI) method", Lect. Notes Phys. 915, 35-54
+            (2016).
+
+        Examples
+        --------
+        >>> from pynamicalsys import DiscreteDynamicalSystem as dds
+        >>> ds = dds(model="standard map")
+        >>> ds.set_parameters(1.5)
+        >>> u0 = [0.05, 0.05]
+        >>> fli = ds.FLI(u0, 1000)
+
+        The largest value over an orthonormal basis:
+
+        >>> fli_max = max(
+        ...     ds.FLI(u0, 1000, deviation_vector=v) for v in np.eye(2)
+        ... )
+        """
+
+        u = validate_initial_conditions(
+            u, self.__system_dimension, allow_ensemble=False
+        )
+
+        if parameters is None and self.__parameters is not None:
+            parameters = self.__parameters
+        parameters = validate_parameters(parameters, self.__number_of_parameters)
+
+        validate_non_negative(total_time, "total_time", Integral)
+        validate_transient_time(transient_time, total_time, Integral)
+
+        sample_times_arr: NDArray[np.int64] | None = None
+        if sample_times is not None and not return_history:
+            warnings.warn(
+                "sample_times has no effect without return_history=True "
+                "and is ignored.",
+                UserWarning,
+                stacklevel=2,
+            )
+
+        if return_history:
+            if sample_times is not None:
+                sample_times_arr = self.__sample_times_after_transient(
+                    sample_times, transient_time, total_time
+                )
+            else:
+                sample_size = total_time - (
+                    transient_time if transient_time is not None else 0
+                )
+                sample_times_arr = np.arange(1, sample_size + 1, dtype=np.int64)
+
+        norm_id = validate_norm(norm)
+
+        validate_positive(log_base, "log_base", Real)
+        if log_base == 1:
+            raise ValueError("The logarithm function is not defined with base 1.")
+
+        # Coordinates that are not physical, such as the time of a
+        # non-autonomous map, are never perturbed.
+        v = np.zeros(self.__system_dimension, dtype=np.float64)
+        v[: self._physical_dimension] = initial_deviation_vector(
+            deviation_vector, seed, self._physical_dimension
+        )
+
+        result, u = fli(
+            u,
+            parameters,
+            total_time,
+            self.__mapping,
+            self.__jacobian,
+            v,
+            norm_id,
+            sample_times_arr,
+            return_history=return_history,
+            transient_time=transient_time,
+            log_base=log_base,
+        )
+
+        if not return_history:
+            result = float(result[0])
+
+        if return_last_state:
+            return result, u
+        return result
 
     def recurrence_matrix(
         self,

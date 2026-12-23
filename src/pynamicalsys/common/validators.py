@@ -19,6 +19,7 @@ import numpy as np
 from numbers import Integral
 from numpy.typing import NDArray
 from typing import Optional, Tuple, Any
+from pynamicalsys.common.recurrence_quantification_analysis import METRIC_IDS
 from pynamicalsys.common.types import int_t, numeric_like_t
 
 
@@ -211,6 +212,83 @@ def validate_transient_time(transient_time, total_time, type_=Integral) -> None:
 
         if transient_time >= total_time:
             raise ValueError("transient_time must be less than total_time")
+
+
+def validate_norm(norm) -> int:
+    """
+    Validate the name of a vector norm and return its integer code.
+
+    Parameters
+    ----------
+    norm : {"euclidean", "manhattan", "supremum"}
+        Name of the norm. Upper and lower case are equivalent.
+
+    Returns
+    -------
+    int
+        The code of the norm in `METRIC_IDS`.
+
+    Raises
+    ------
+    TypeError
+        If `norm` is not a string.
+    ValueError
+        If `norm` is not one of the available norms.
+    """
+    if not isinstance(norm, str):
+        raise TypeError("norm must be a string")
+    if norm.lower() not in METRIC_IDS:
+        raise ValueError(f"norm must be one of {sorted(METRIC_IDS)}, got {norm!r}")
+    return METRIC_IDS[norm.lower()]
+
+
+def initial_deviation_vector(
+    deviation_vector: numeric_like_t | None, seed: int_t, dimension: int
+) -> NDArray[np.float64]:
+    """
+    Return the initial deviation vector of an indicator that evolves only one.
+
+    Parameters
+    ----------
+    deviation_vector : array_like or None
+        Vector chosen by the user. If None, a random vector is drawn, with
+        all directions equally likely.
+    seed : int
+        Seed of the random vector.
+    dimension : int
+        Number of components of the vector.
+
+    Returns
+    -------
+    NDArray[np.float64]
+        Vector of shape `(dimension,)`. It is not normalized.
+
+    Raises
+    ------
+    TypeError
+        If `deviation_vector` is not numeric or `seed` is not an integer.
+    ValueError
+        If `deviation_vector` has the wrong shape, is zero, or has infinite or
+        NaN components, or if `seed` is negative.
+    """
+    validate_non_negative(seed, "seed", Integral)
+
+    if deviation_vector is None:
+        return np.random.default_rng(int(seed)).standard_normal(dimension)
+
+    try:
+        v = np.array(deviation_vector, dtype=np.float64, ndmin=1)
+    except (TypeError, ValueError) as error:
+        raise TypeError("deviation_vector must be a 1D array of numbers") from error
+    if v.shape != (dimension,):
+        raise ValueError(
+            f"deviation_vector must have shape ({dimension},), got {v.shape}"
+        )
+    if not np.all(np.isfinite(v)):
+        raise ValueError("deviation_vector must have finite components")
+    if not np.any(v):
+        raise ValueError("deviation_vector must not be zero")
+    return v
 
 
 def validate_axis(axis, system_dimension):
