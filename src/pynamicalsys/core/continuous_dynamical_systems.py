@@ -77,6 +77,7 @@ from pynamicalsys.continuous_time.ldi import ldi_k
 from pynamicalsys.continuous_time.gali import gali_k
 
 from pynamicalsys.continuous_time.fli import fli
+from pynamicalsys.continuous_time.megno import megno
 
 from pynamicalsys.continuous_time.rte import (
     recurrence_time_entropy as recurrence_time_entropy_core,
@@ -155,7 +156,7 @@ class ContinuousDynamicalSystem:
     The class provides fixed-step and adaptive-step integration together with
     tools for trajectory generation and nonlinear-dynamics analysis, including
     Poincaré sections, stroboscopic maps, maxima maps, Lyapunov exponents,
-    covariant Lyapunov vectors (CLVs), SALI, LDI, GALI, FLI, recurrence time
+    covariant Lyapunov vectors (CLVs), SALI, LDI, GALI, FLI, MEGNO, recurrence time
     entropy, Hurst exponent estimation, and basin-of-attraction analysis.
 
     Parameters
@@ -180,7 +181,7 @@ class ContinuousDynamicalSystem:
     - A system can be created either from a built-in model or from custom
       equations of motion, but not both at the same time.
     - The Jacobian is optional for trajectory-level analysis, but it is required
-      for Lyapunov exponents, CLVs, SALI, LDI, GALI, and FLI.
+      for Lyapunov exponents, CLVs, SALI, LDI, GALI, FLI, and MEGNO.
     - Built-in models and supported integrators can be queried with the
       corresponding class methods.
 
@@ -2930,6 +2931,207 @@ class ContinuousDynamicalSystem:
             return_history=return_history,
             sample_times=sample_times_arr,
             log_base=np.float64(log_base),
+        )
+
+        if not return_history:
+            result = result[0]
+
+        _warn_if_not_finite(result, last_state)
+
+        if return_last_state:
+            return result, last_state
+
+        return result
+
+    def MEGNO(
+        self,
+        u: numeric_like_t,
+        total_time: numeric_t,
+        parameters: numeric_like_t | None = None,
+        transient_time: numeric_t | None = None,
+        return_history: bool = False,
+        sample_times: Sequence[numeric_t] | NDArray[np.float64] | None = None,
+        norm: str = "euclidean",
+        deviation_vector: numeric_like_t | None = None,
+        seed: int_t = 13121989,
+        return_last_state: bool = False,
+    ) -> NDArray[np.float64] | tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """
+        Calculate the Mean Exponential Growth factor of Nearby Orbits (MEGNO)
+        for a continuous-time dynamical system.
+
+        MEGNO is an average of the growth rate of one deviation vector that
+        gives more weight to later times. Its time average tends to 2 for
+        quasiperiodic trajectories and grows linearly with time for chaotic
+        ones.
+
+        Parameters
+        ----------
+        u : numeric_like_t
+            Initial condition of the system. It must define a 1D state vector whose
+            length matches the system dimension.
+        total_time : numeric_t
+            Final integration time, measured from the initial condition, so it
+            includes `transient_time`.
+        parameters : numeric_like_t | None, optional
+            Parameters of the system. If `None`, the parameters stored in the
+            instance are used.
+        transient_time : numeric_t | None, optional
+            Initial integration time discarded before evolving the deviation
+            vector.
+        return_history : bool, optional
+            If `True`, return the time evolution of MEGNO.
+        sample_times : array-like | None, optional
+            Times at which the history is stored, measured from the initial
+            condition like `total_time`. Used only with `return_history=True`.
+            They must lie in `(transient_time, total_time]`, and they are
+            sorted with duplicates removed. With an adaptive integrator, the
+            integration lands exactly on each time. With a fixed-step
+            integrator, each time is rounded to the nearest time
+            `transient_time + n * time_step`, with `n >= 1`, so that the step
+            size stays constant. A time rounded beyond `total_time` becomes
+            `total_time`, and duplicates created by the rounding are removed.
+            If `None`, the history is stored at every accepted integration step.
+        norm : {"euclidean", "manhattan", "supremum"}, optional
+            Norm of the deviation vector. `"supremum"` is the largest absolute
+            component of the vector, not the largest value over time. Default
+            is `"euclidean"`.
+        deviation_vector : numeric_like_t | None, optional
+            Initial deviation vector, with the length of the state vector. It
+            must not be zero, and only its direction matters. If `None`, a
+            random direction is drawn with `seed`.
+        seed : int_t, optional
+            Seed used to draw the deviation vector. It has no effect if
+            `deviation_vector` is given.
+        return_last_state : bool, optional
+            If `True`, also return the state of the system at `total_time`.
+
+        Returns
+        -------
+        NDArray[np.float64]
+            - If `return_history=False`, returns the array `[time, Y, mean_Y]` with
+              the final time, MEGNO, and its time average.
+            - If `return_history=True`, returns a 2D array of shape
+              `(num_samples, 3)` whose columns are the time, `Y`, and
+              `mean_Y`. Without `sample_times`, there is one row per accepted
+              integration step after the transient. With `sample_times`, there
+              is one row per sample time, and the first column contains the
+              times actually stored.
+            - If `return_last_state=True`, returns a tuple `(result, last_state)`,
+              where `result` is as described above.
+
+        Raises
+        ------
+        ValueError
+            - If the Jacobian is not available.
+            - If `u` does not match the system dimension.
+            - If the number of parameters does not match the expected number.
+            - If `total_time` or `transient_time` is negative.
+            - If `sample_times` contains values outside
+              `(transient_time, total_time]`.
+            - If `norm` is not one of the available norms.
+            - If `deviation_vector` has the wrong shape, is zero, or has
+              infinite or NaN components.
+            - If `seed` is negative.
+        TypeError
+            - If `total_time` or `transient_time` is not a valid real number.
+            - If `sample_times` cannot be converted to a 1D array of real numbers.
+            - If `norm` is not a string.
+            - If `deviation_vector` is not numeric.
+            - If `seed` is not an integer.
+
+        Warns
+        -----
+        RuntimeWarning
+            If the result contains infinite or NaN values, which usually means
+            that the solution diverged.
+        UserWarning
+            If `sample_times` is passed without `return_history=True`. It is
+            ignored.
+
+        Notes
+        -----
+        - With `v` the deviation vector and the time counted from the end of
+          the transient,
+
+              Y(t) = (2 / t) * int_0^t s * d(log ||v(s)||),
+              mean_Y(t) = (1 / t) * int_0^t Y(s) ds.
+
+          Both integrals use the trapezoidal rule on the integration steps.
+        - For quasiperiodic trajectories, `Y` oscillates around 2 and `mean_Y`
+          tends to 2. For chaotic trajectories with largest Lyapunov exponent
+          `l`, `Y` grows as `l * t` and `mean_Y` as `l * t / 2`.
+        - On a stable periodic orbit of a dissipative system, the deviation
+          vector tends to a periodic function of time, and `mean_Y` tends to 0.
+          Near a stable fixed point both values decrease linearly.
+
+        References
+        ----------
+        [1] P. M. Cincotta and C. Simó, "Simple tools to study global dynamics
+            in non-axisymmetric galactic potentials - I", Astron. Astrophys.
+            Suppl. Ser. 147, 205-228 (2000).
+        [2] P. M. Cincotta, C. M. Giordano, and C. Simó, "Phase space structure
+            of multi-dimensional systems by means of the mean exponential
+            growth factor of nearby orbits", Physica D 182, 151-178 (2003).
+
+        Examples
+        --------
+        >>> from pynamicalsys import ContinuousDynamicalSystem as cds
+        >>> ds = cds(model="lorenz system")
+        >>> u0 = [0.1, 0.1, 0.1]
+        >>> parameters = [10.0, 28.0, 8.0 / 3.0]
+        >>> time, megno, mean_megno = ds.MEGNO(
+        ...     u0, 200.0, parameters=parameters, transient_time=100.0
+        ... )
+        """
+        if self.__jacobian is None:
+            raise ValueError("Jacobian function is required to compute MEGNO")
+
+        u = validate_initial_conditions(
+            u, self.__system_dimension, allow_ensemble=False
+        )
+
+        if parameters is None and self.__parameters is not None:
+            parameters = self.__parameters
+        else:
+            parameters = validate_parameters(parameters, self.__number_of_parameters)
+
+        transient_time, total_time = validate_times(transient_time, total_time)
+
+        sample_times_arr = None
+        if sample_times is not None:
+            if not return_history:
+                warnings.warn(
+                    "sample_times has no effect without return_history=True "
+                    "and is ignored.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            else:
+                sample_times_arr = self.__validate_sample_times(
+                    sample_times, transient_time, total_time
+                )
+
+        norm_id = validate_norm(norm)
+        v = initial_deviation_vector(deviation_vector, seed, self.__system_dimension)
+
+        time_step = self.__get_initial_time_step(u, parameters)
+
+        result, last_state = megno(
+            u=u,
+            parameters=parameters,
+            total_time=total_time,
+            equations_of_motion=self.__equations_of_motion,
+            jacobian=self.__jacobian,
+            v=v,
+            norm_id=norm_id,
+            transient_time=transient_time,
+            time_step=time_step,
+            atol=self.__atol,
+            rtol=self.__rtol,
+            integrator=self.__integrator_func,
+            return_history=return_history,
+            sample_times=sample_times_arr,
         )
 
         if not return_history:

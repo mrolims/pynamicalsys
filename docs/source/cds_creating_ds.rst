@@ -150,6 +150,6 @@ Providing a Jacobian
 
 The equations of motion alone are enough to integrate trajectories. A custom Jacobian must accept the same ``(time, state, parameters)`` arguments and return the matrix of partial derivatives with respect to the state variables.
 
-The Jacobian is required for tangent-space calculations such as Lyapunov exponents, covariant Lyapunov vectors, SALI, LDI, GALI, and FLI. Decorate it with ``@njit`` and pass it as ``jacobian=...`` when constructing the system, as shown in the Lorenz example above.
+The Jacobian is required for tangent-space calculations such as Lyapunov exponents, covariant Lyapunov vectors, SALI, LDI, GALI, FLI, and MEGNO. Decorate it with ``@njit`` and pass it as ``jacobian=...`` when constructing the system, as shown in the Lorenz example above.
 
 The ``info`` property describes built-in models. The package cannot infer descriptive metadata or equations from custom functions.

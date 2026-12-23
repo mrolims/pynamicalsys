@@ -84,7 +84,7 @@ What you can explore
 
 **Regular and chaotic motion**
    Compute Lyapunov exponents, covariant Lyapunov vectors, alignment and
-   linear-dependence indicators, and the Fast Lyapunov Indicator. For discrete maps, weighted Birkhoff averages
+   linear-dependence indicators, the Fast Lyapunov Indicator, and MEGNO. For discrete maps, weighted Birkhoff averages
    provide another way to investigate the dynamics.
 
 **Recurrence, transport, and escape**

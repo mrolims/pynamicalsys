@@ -92,6 +92,7 @@ from pynamicalsys.hamiltonian_systems.ldi import ldi_k_imp, ldi_k_sep
 from pynamicalsys.hamiltonian_systems.gali import gali_k_imp, gali_k_sep
 
 from pynamicalsys.hamiltonian_systems.fli import fli_imp, fli_sep
+from pynamicalsys.hamiltonian_systems.megno import megno_imp, megno_sep
 
 from pynamicalsys.hamiltonian_systems.rte import (
     recurrence_time_entropy as recurrence_time_entropy_core,
@@ -139,7 +140,7 @@ class HamiltonianSystem:
     The class provides symplectic fixed-step integration routines together with
     tools for trajectory generation and nonlinear-dynamics analysis, including
     Poincaré sections, Lyapunov exponents, covariant Lyapunov vectors (CLVs),
-    SALI, LDI, GALI, FLI, recurrence time entropy, and Hurst exponent estimation.
+    SALI, LDI, GALI, FLI, MEGNO, recurrence time entropy, and Hurst exponent estimation.
 
     Parameters
     ----------
@@ -180,9 +181,9 @@ class HamiltonianSystem:
     - Custom systems must be specified either as a separable system via
       `grad_T`/`grad_V` (with optional `hess_T`/`hess_V`), or as a general
       system via `eom`/`hess_H`, together with `degrees_of_freedom`.
-    - Lyapunov exponents, CLVs, SALI, LDI, GALI, and FLI require Hessian
-      functions: `hess_T` and `hess_V` with the `vv2` and `svy4` integrators,
-      and `hess_H` with `imp`.
+    - Lyapunov exponents, CLVs, SALI, LDI, GALI, FLI, and MEGNO require
+      Hessian functions: `hess_T` and `hess_V` with the `vv2` and `svy4`
+      integrators, and `hess_H` with `imp`.
     - Ensemble trajectory and reduced-map methods accept multiple initial
       conditions when supported by the corresponding wrapper.
 
@@ -2454,6 +2455,224 @@ class HamiltonianSystem:
                 integrator_traj_tan=self.__traj_tan_integrator_func,
                 sample_steps=sample_steps,
                 log_base=log_base,
+            )
+
+        if not return_history:
+            result = result[0]
+
+        if return_last_state:
+            return result, q_last, p_last
+
+        return result
+
+    def MEGNO(
+        self,
+        q: numeric_like_t,
+        p: numeric_like_t,
+        total_time: numeric_t,
+        parameters: numeric_like_t | None = None,
+        return_history: bool = False,
+        sample_times: Sequence[numeric_t] | NDArray[np.float64] | None = None,
+        norm: str = "euclidean",
+        deviation_vector: numeric_like_t | None = None,
+        seed: int_t = 13121989,
+        return_last_state: bool = False,
+    ) -> (
+        NDArray[np.float64]
+        | tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]
+    ):
+        """
+        Compute the Mean Exponential Growth factor of Nearby Orbits (MEGNO).
+
+        MEGNO is an average of the growth rate of one deviation vector that
+        gives more weight to later times. Its time average tends to 2 for
+        quasiperiodic orbits and grows linearly with time for chaotic ones.
+
+        Parameters
+        ----------
+        q : numeric_like_t
+            Initial generalized coordinates. Must define a 1D array of shape
+            `(dof,)`.
+        p : numeric_like_t
+            Initial generalized momenta. Must define a 1D array of shape
+            `(dof,)` and have the same shape as `q`.
+        total_time : numeric_t
+            Total integration time.
+        parameters : numeric_like_t | None, optional
+            System parameters. If `None`, the parameters stored in the instance
+            are used.
+        return_history : bool, optional
+            If `True`, return the time evolution of MEGNO.
+        sample_times : array-like | None, optional
+            Times in `(0, total_time]` at which the history is stored. Each time
+            is rounded to the nearest integration step, so that the step size
+            stays constant, and the first column of the history contains the
+            times actually stored. Requires `return_history=True`. If `None`,
+            the history is stored at every integration step.
+        norm : {"euclidean", "manhattan", "supremum"}, optional
+            Norm of the deviation vector. `"supremum"` is the largest absolute
+            component of the vector, not the largest value over time. Default
+            is `"euclidean"`.
+        deviation_vector : numeric_like_t | None, optional
+            Initial deviation vector of shape `(2 * dof,)`, with the components
+            along `q` first and those along `p` last. It must not be zero, and
+            only its direction matters. If `None`, a random direction is drawn
+            with `seed`.
+        seed : int_t, optional
+            Seed used to draw the deviation vector. It has no effect if
+            `deviation_vector` is given.
+        return_last_state : bool, optional
+            If `True`, also return the coordinates and momenta at the end of
+            the integration.
+
+        Returns
+        -------
+        NDArray[np.float64]
+            - If `return_history=True`, returns an array of shape `(N, 3)` with
+              columns `[time, Y, mean_Y]`, the time, MEGNO, and its time
+              average.
+            - If `return_history=False`, returns an array of shape `(3,)`
+              containing the final `[time, Y, mean_Y]`.
+            - If `return_last_state=True`, returns a tuple
+              `(result, q_last, p_last)`, where `result` is as described above.
+
+        Raises
+        ------
+        ValueError
+            If the Hessian functions required by the integrator are missing.
+            If `q` and `p` do not have the same shape.
+            If `total_time` is not positive.
+            If `sample_times` contains values outside `(0, total_time]`.
+            If the number of parameters does not match the expected number.
+            If `norm` is not one of the available norms.
+            If `deviation_vector` has the wrong shape, is zero, or has infinite
+            or NaN components.
+            If `seed` is negative.
+        TypeError
+            If `total_time` is not a valid real number.
+            If `sample_times` cannot be converted to a 1D array of real numbers.
+            If `return_history` is not boolean.
+            If `norm` is not a string.
+            If `deviation_vector` is not numeric.
+            If `seed` is not an integer.
+
+        Warns
+        -----
+        UserWarning
+            If `sample_times` is passed without `return_history=True`. It is
+            ignored.
+
+        Notes
+        -----
+        - With `v` the deviation vector and the time counted from the initial
+          condition,
+
+              Y(t) = (2 / t) * int_0^t s * d(log ||v(s)||),
+              mean_Y(t) = (1 / t) * int_0^t Y(s) ds.
+
+          Both integrals use the trapezoidal rule on the integration steps.
+        - For quasiperiodic orbits, `Y` oscillates around 2 and `mean_Y` tends
+          to 2. For chaotic orbits with largest Lyapunov exponent `l`, `Y`
+          grows as `l * t` and `mean_Y` as `l * t / 2`. For the harmonic
+          oscillator, where the deviation vector stays bounded, `mean_Y` tends
+          to 0.
+        - MEGNO depends on the direction of the initial deviation vector. With
+          the default `seed`, every initial condition uses the same one. On a
+          grid of initial conditions, a single vector can create patterns that
+          do not belong to the dynamics. The normalized gradient of the
+          Hamiltonian reduces them (Barrio, Borczyk, and Breiter, 2009).
+
+        References
+        ----------
+        [1] P. M. Cincotta and C. Simó, "Simple tools to study global dynamics
+            in non-axisymmetric galactic potentials - I", Astron. Astrophys.
+            Suppl. Ser. 147, 205-228 (2000).
+        [2] P. M. Cincotta, C. M. Giordano, and C. Simó, "Phase space structure
+            of multi-dimensional systems by means of the mean exponential
+            growth factor of nearby orbits", Physica D 182, 151-178 (2003).
+        [3] R. Barrio, W. Borczyk, and S. Breiter, "Spurious structures in chaos
+            indicators maps", Chaos Solitons Fractals 40, 1697-1714 (2009).
+
+        Examples
+        --------
+        >>> from pynamicalsys import HamiltonianSystem
+        >>> hs = HamiltonianSystem(model="henon heiles")
+        >>> time, megno, mean_megno = hs.MEGNO([0.0, 0.1], [0.3, 0.0], 1000.0)
+        """
+        self.__require_hessians("MEGNO")
+
+        q = validate_initial_conditions(
+            q, self.__degrees_of_freedom, allow_ensemble=False
+        )
+        p = validate_initial_conditions(
+            p, self.__degrees_of_freedom, allow_ensemble=False
+        )
+
+        if q.shape != p.shape:
+            raise ValueError("q and p must have the same shape")
+
+        validate_positive(total_time, "total_time", Real)
+        total_time = np.float64(total_time)
+
+        if parameters is None and self.__parameters is not None:
+            parameters = self.__parameters
+        else:
+            parameters = validate_parameters(parameters, self.__number_of_parameters)
+
+        if not isinstance(return_history, bool):
+            raise TypeError("return_history must be a boolean")
+
+        norm_id = validate_norm(norm)
+        v = initial_deviation_vector(
+            deviation_vector, seed, 2 * self.__degrees_of_freedom
+        )
+
+        sample_steps = None
+        if sample_times is not None:
+            if not return_history:
+                warnings.warn(
+                    "sample_times has no effect without return_history=True "
+                    "and is ignored.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            else:
+                sample_steps = self.__sample_times_to_steps(sample_times, total_time)
+
+        if self.__integrator in ["vv2", "svy4"]:
+            result, q_last, p_last = megno_sep(
+                q=q,
+                p=p,
+                total_time=total_time,
+                time_step=self.__time_step,
+                parameters=parameters,
+                grad_T=self.__system_func_1,
+                grad_V=self.__system_func_2,
+                hess_T=self.__system_func_3,
+                hess_V=self.__system_func_4,
+                v=v,
+                norm_id=norm_id,
+                return_history=return_history,
+                integrator_traj_tan=self.__traj_tan_integrator_func,
+                sample_steps=sample_steps,
+            )
+
+        else:
+            result, q_last, p_last = megno_imp(
+                q=q,
+                p=p,
+                total_time=total_time,
+                time_step=self.__time_step,
+                parameters=parameters,
+                eom=self.__system_func_1,
+                hess_H=self.__system_func_2,
+                v=v,
+                norm_id=norm_id,
+                return_history=return_history,
+                tol=self.__tol,
+                max_iter=self.__max_iter,
+                integrator_traj_tan=self.__traj_tan_integrator_func,
+                sample_steps=sample_steps,
             )
 
         if not return_history:
