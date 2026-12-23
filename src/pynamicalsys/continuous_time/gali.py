@@ -44,6 +44,7 @@ def gali_k(
     method: str = "QR",
     seed: int = 13121989,
     threshold: np.float64 = np.float64(1e-16),
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the Generalized Alignment Index of order `k` for a continuous-time
@@ -111,6 +112,9 @@ def gali_k(
     threshold : np.float64, optional
         Early stopping threshold. Integration stops when GALI falls below this
         value.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(neq, number_deviation_vectors)`.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -166,10 +170,13 @@ def gali_k(
     uv[:neq] = u.copy()
 
     np.random.seed(seed)
-    uv[neq:] = -1.0 + 2.0 * np.random.rand(nt - neq)
-    v = uv[neq:].reshape(neq, ndv)
-    v, _ = qr(v)
-    uv[neq:] = v.reshape(neq * ndv)
+    if deviation_vectors is None:
+        uv[neq:] = -1.0 + 2.0 * np.random.rand(nt - neq)
+        v = uv[neq:].reshape(neq, ndv)
+        v, _ = qr(v)
+        uv[neq:] = v.reshape(neq * ndv)
+    else:
+        uv[neq:] = deviation_vectors.reshape(neq * ndv)
 
     history = new_buffer(2)
     count = 0

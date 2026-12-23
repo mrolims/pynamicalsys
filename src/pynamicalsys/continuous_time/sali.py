@@ -42,6 +42,7 @@ def sali(
     sample_times: NDArray[np.float64] | None = None,
     seed: int = 13121989,
     threshold: np.float64 = np.float64(1e-16),
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the Smaller Alignment Index (SALI) for a continuous-time dynamical
@@ -84,6 +85,9 @@ def sali(
     threshold : np.float64, optional
         Early stopping threshold. Integration stops when SALI falls below this
         value.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(neq, 2)`.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -130,10 +134,13 @@ def sali(
     uv[:neq] = u.copy()
 
     np.random.seed(seed)
-    uv[neq:] = -1.0 + 2.0 * np.random.rand(nt - neq)
-    v = uv[neq:].reshape(neq, ndv)
-    v, _ = qr(v)
-    uv[neq:] = v.reshape(neq * ndv)
+    if deviation_vectors is None:
+        uv[neq:] = -1.0 + 2.0 * np.random.rand(nt - neq)
+        v = uv[neq:].reshape(neq, ndv)
+        v, _ = qr(v)
+        uv[neq:] = v.reshape(neq * ndv)
+    else:
+        uv[neq:] = deviation_vectors.reshape(neq * ndv)
 
     history = new_buffer(2)
     count = 0
