@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `lyapunov`, `finite_time_lyapunov`, `SALI`, `LDI`, and `GALI` of `DiscreteDynamicalSystem` and `Billiard` evaluate the Jacobian at the state **before** each iteration, so the first one is at the initial condition, as `CLV` does. Before, it was evaluated after each iteration. Exponents change by an amount of order `1 / total_time`. If the Jacobian is singular at the initial condition, such as at `x = 0.5` in the logistic map, the exponent is now `-inf`; pass `transient_time=1` to leave that point out.
 
+### Fixed
+
+- `SALI`, `LDI`, `GALI`, `CLV`, and `CLV_angles` of `HamiltonianSystem` no longer require `hess_T` and `hess_V` with the `imp` integrator, so they work for systems defined only by `eom` and `hess_H`.
+
 [unreleased]: https://github.com/mrolims/pynamicalsys/compare/v1.8.0...HEAD
 
 ## [v1.8.0] - 2026-11-03

@@ -181,7 +181,8 @@ class HamiltonianSystem:
       `grad_T`/`grad_V` (with optional `hess_T`/`hess_V`), or as a general
       system via `eom`/`hess_H`, together with `degrees_of_freedom`.
     - Lyapunov exponents, CLVs, SALI, LDI, GALI, and FLI require Hessian
-      functions (`hess_T`/`hess_V` for separable systems).
+      functions: `hess_T` and `hess_V` with the `vv2` and `svy4` integrators,
+      and `hess_H` with `imp`.
     - Ensemble trajectory and reduced-map methods accept multiple initial
       conditions when supported by the corresponding wrapper.
 
@@ -949,6 +950,21 @@ class HamiltonianSystem:
             max_workers=int(max_workers),
         )
 
+    def __require_hessians(self, method: str) -> None:
+        """
+        Raise if the Hessians used by the separable integrators are missing.
+
+        The implicit midpoint method uses `hess_H` instead, which
+        :py:meth:`integrator` and the constructor already require.
+        """
+        if self.__integrator in ["vv2", "svy4"] and (
+            self.__hess_T is None or self.__hess_V is None
+        ):
+            raise ValueError(
+                f"{method} with the {self.__integrator} integrator requires the "
+                "Hessian functions hess_T and hess_V"
+            )
+
     def __sample_times_to_steps(
         self, sample_times, total_time: np.float64
     ) -> NDArray[np.int64]:
@@ -1052,7 +1068,7 @@ class HamiltonianSystem:
         ------
         ValueError
             If `sample_times` contains values outside `(0, total_time]`.
-            If Hessian functions are missing.
+            If the Hessian functions required by the integrator are missing.
             If `q` and `p` do not have the same shape.
             If `total_time` is not positive.
             If `num_exponents` is not in
@@ -1071,12 +1087,7 @@ class HamiltonianSystem:
             If `sample_times` is passed without `return_history=True`. It is
             ignored.
         """
-        if self.__integrator in ["vv2", "svy4"] and (
-            self.__hess_T is None or self.__hess_V is None
-        ):
-            raise ValueError(
-                "Hessian functions are required to compute the Lyapunov exponents when using either the velocity-Verlet or the Yoshida integrators"
-            )
+        self.__require_hessians("lyapunov")
 
         q = validate_initial_conditions(
             q, self.__degrees_of_freedom, allow_ensemble=False
@@ -1314,6 +1325,7 @@ class HamiltonianSystem:
         Raises
         ------
         ValueError
+            If the Hessian functions required by the integrator are missing.
             If `q` and `p` do not have the same shape.
             If `total_time` is not positive.
             If `warmup_time` or `tail_time` is negative.
@@ -1326,8 +1338,7 @@ class HamiltonianSystem:
             If `method` is not a string.
             If time-like arguments are not valid real numbers.
         """
-        if self.__hess_T is None or self.__hess_V is None:
-            raise ValueError("Hessian functions are required to compute CLVs")
+        self.__require_hessians("CLV")
 
         q = validate_initial_conditions(
             q, self.__degrees_of_freedom, allow_ensemble=False
@@ -1551,7 +1562,7 @@ class HamiltonianSystem:
         Raises
         ------
         ValueError
-            If Hessian functions are missing.
+            If the Hessian functions required by the integrator are missing.
             If `q` and `p` do not have the same shape.
             If `total_time` is not positive.
             If `warmup_time` or `tail_time` is negative.
@@ -1564,8 +1575,7 @@ class HamiltonianSystem:
             If `poincare_section` is not boolean.
             If `method` is not a string.
         """
-        if self.__hess_T is None or self.__hess_V is None:
-            raise ValueError("Hessian functions are required to compute CLV angles")
+        self.__require_hessians("CLV_angles")
 
         q = validate_initial_conditions(
             q, self.__degrees_of_freedom, allow_ensemble=False
@@ -1758,7 +1768,7 @@ class HamiltonianSystem:
         ------
         ValueError
             If `sample_times` contains values outside `(0, total_time]`.
-            If Hessian functions are missing.
+            If the Hessian functions required by the integrator are missing.
             If `q` and `p` do not have the same shape.
             If `total_time` is not positive.
             If `threshold` is negative.
@@ -1775,8 +1785,7 @@ class HamiltonianSystem:
             If `sample_times` is passed without `return_history=True`. It is
             ignored.
         """
-        if self.__hess_T is None or self.__hess_V is None:
-            raise ValueError("Hessian functions are required to compute SALI")
+        self.__require_hessians("SALI")
 
         q = validate_initial_conditions(
             q, self.__degrees_of_freedom, allow_ensemble=False
@@ -1930,7 +1939,7 @@ class HamiltonianSystem:
         ------
         ValueError
             If `sample_times` contains values outside `(0, total_time]`.
-            If Hessian functions are missing.
+            If the Hessian functions required by the integrator are missing.
             If `q` and `p` do not have the same shape.
             If `total_time` is not positive.
             If `k` is not in `[2, 2 * degrees_of_freedom]`.
@@ -1948,8 +1957,7 @@ class HamiltonianSystem:
             If `sample_times` is passed without `return_history=True`. It is
             ignored.
         """
-        if self.__hess_T is None or self.__hess_V is None:
-            raise ValueError("Hessian functions are required to compute LDI")
+        self.__require_hessians("LDI")
 
         q = validate_initial_conditions(
             q, self.__degrees_of_freedom, allow_ensemble=False
@@ -2115,7 +2123,7 @@ class HamiltonianSystem:
         ------
         ValueError
             If `sample_times` contains values outside `(0, total_time]`.
-            If Hessian functions are missing.
+            If the Hessian functions required by the integrator are missing.
             If `q` and `p` do not have the same shape.
             If `total_time` is not positive.
             If `k` is not in `[2, 2 * degrees_of_freedom]`.
@@ -2135,8 +2143,7 @@ class HamiltonianSystem:
             If `sample_times` is passed without `return_history=True`. It is
             ignored.
         """
-        if self.__hess_T is None or self.__hess_V is None:
-            raise ValueError("Hessian functions are required to compute GALI")
+        self.__require_hessians("GALI")
 
         q = validate_initial_conditions(
             q, self.__degrees_of_freedom, allow_ensemble=False
@@ -2366,13 +2373,7 @@ class HamiltonianSystem:
         >>> hs = HamiltonianSystem(model="henon heiles")
         >>> time, fli = hs.FLI([0.0, 0.1], [0.3, 0.0], 1000.0)
         """
-        if self.__integrator in ["vv2", "svy4"] and (
-            self.__hess_T is None or self.__hess_V is None
-        ):
-            raise ValueError(
-                "Hessian functions are required to compute FLI when using either "
-                "the velocity-Verlet or the Yoshida integrators"
-            )
+        self.__require_hessians("FLI")
 
         q = validate_initial_conditions(
             q, self.__degrees_of_freedom, allow_ensemble=False
