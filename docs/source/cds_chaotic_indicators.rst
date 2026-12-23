@@ -11,4 +11,5 @@ Chaotic indicators quantify instability, alignment, and recurrence properties al
    cds_clv
    cds_alignment_indices
    cds_fli
+   cds_megno
    cds_rte
