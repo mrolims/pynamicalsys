@@ -53,6 +53,7 @@ def lyapunov_spectrum_sep(
     method: str,
     integrator_traj_tan: symplectic_tangent_step_t,
     sample_steps: NDArray[np.int64] | None = None,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the Lyapunov spectrum of a separable Hamiltonian system,
@@ -108,6 +109,10 @@ def lyapunov_spectrum_sep(
 
     integrator_traj_tan : symplectic_tangent_step_t
         Symplectic step for the trajectory and tangent dynamics.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(2 * dof, num_exponents)`.
+        They are orthonormalized before the first step.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -128,7 +133,10 @@ def lyapunov_spectrum_sep(
     neq = 2 * dof
 
     np.random.seed(seed)
-    dv = -np.float64(1.0) + np.float64(2.0) * np.random.rand(neq, num_exponents)
+    if deviation_vectors is None:
+        dv = -np.float64(1.0) + np.float64(2.0) * np.random.rand(neq, num_exponents)
+    else:
+        dv = deviation_vectors.copy()
 
     if method == "QR":
         dv, _ = qr(dv)
@@ -216,6 +224,7 @@ def lyapunov_spectrum_imp(
     max_iter: int,
     integrator_traj_tan: symplectic_tangent_step_t,
     sample_steps: NDArray[np.int64] | None = None,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the Lyapunov spectrum of a general (possibly non-separable)
@@ -270,6 +279,10 @@ def lyapunov_spectrum_imp(
         Newton convergence tolerance on the residual norm.
     max_iter : int
         Maximum Newton iterations per step.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(2 * dof, num_exponents)`.
+        They are orthonormalized before the first step.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -290,7 +303,10 @@ def lyapunov_spectrum_imp(
     neq = 2 * dof
 
     np.random.seed(seed)
-    dv = -np.float64(1.0) + np.float64(2.0) * np.random.rand(neq, num_exponents)
+    if deviation_vectors is None:
+        dv = -np.float64(1.0) + np.float64(2.0) * np.random.rand(neq, num_exponents)
+    else:
+        dv = deviation_vectors.copy()
 
     if method == "QR":
         dv, _ = qr(dv)
@@ -368,6 +384,7 @@ def largest_lyapunov_exponent_sep(
     log_base: np.float64,
     integrator_traj_tan: symplectic_tangent_step_t,
     sample_steps: NDArray[np.int64] | None = None,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the largest Lyapunov exponent of a separable Hamiltonian
@@ -412,6 +429,9 @@ def largest_lyapunov_exponent_sep(
         Base of the logarithm used to normalize the exponent.
     integrator_traj_tan : symplectic_tangent_step_t
         Symplectic step for the trajectory and tangent dynamics.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(2 * dof, 1)`.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -430,7 +450,10 @@ def largest_lyapunov_exponent_sep(
     dof = len(q)
 
     np.random.seed(seed)
-    dv = np.random.uniform(-np.float64(1.0), np.float64(1.0), 2 * dof)
+    if deviation_vectors is None:
+        dv = np.random.uniform(-np.float64(1.0), np.float64(1.0), 2 * dof)
+    else:
+        dv = deviation_vectors[:, 0].copy()
     norm = np.linalg.norm(dv)
     dv /= norm
     dv = dv.reshape(2 * dof, 1)
@@ -506,6 +529,7 @@ def largest_lyapunov_exponent_imp(
     max_iter: int,
     integrator_traj_tan: symplectic_tangent_step_t,
     sample_steps: NDArray[np.int64] | None = None,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the largest Lyapunov exponent of a general (possibly non-separable)
@@ -549,6 +573,9 @@ def largest_lyapunov_exponent_imp(
         Newton convergence tolerance on the residual norm.
     max_iter : int
         Maximum Newton iterations per step.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(2 * dof, 1)`.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -567,7 +594,10 @@ def largest_lyapunov_exponent_imp(
     dof = len(q)
 
     np.random.seed(seed)
-    dv = np.random.uniform(-np.float64(1.0), np.float64(1.0), 2 * dof)
+    if deviation_vectors is None:
+        dv = np.random.uniform(-np.float64(1.0), np.float64(1.0), 2 * dof)
+    else:
+        dv = deviation_vectors[:, 0].copy()
     norm = np.linalg.norm(dv)
     dv /= norm
     dv = dv.reshape(2 * dof, 1)

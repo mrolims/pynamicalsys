@@ -113,6 +113,7 @@ from pynamicalsys.common.validators import (
     validate_clv_subspaces,
     validate_norm,
     initial_deviation_vector,
+    initial_deviation_vectors,
 )
 
 
@@ -1674,6 +1675,7 @@ class ContinuousDynamicalSystem:
         return_last_state: bool = False,
         qr_interval: int_t = 1,
         sample_times: Sequence[numeric_t] | NDArray[np.float64] | None = None,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> (
         np.float64
         | NDArray[np.float64]
@@ -1705,6 +1707,10 @@ class ContinuousDynamicalSystem:
             If `True`, return the time evolution of the exponents.
         seed : int_t, optional
             Seed used to initialize the deviation vectors.
+            Every call with the same seed uses the same initial deviation
+            vectors, so by default all the points of a grid of initial
+            conditions do. This can create patterns that do not belong to the
+            dynamics.
         log_base : numeric_t, optional
             Base of the logarithm used to rescale the exponents.
         method : str, optional
@@ -1737,6 +1743,13 @@ class ContinuousDynamicalSystem:
             `total_time`, and duplicates created by the rounding are removed.
             If `None`, the history is stored at every
             reorthonormalization.
+        deviation_vectors : numeric_like_t | None, optional
+            Initial deviation vectors, one per row, with shape `(num_exponents,
+            d)`, where `d` is the system dimension. They must be linearly
+            independent. They are orthonormalized, and the direction of the
+            first one does not change. If `num_exponents` is 1, a single vector
+            can also be passed. If given, `seed` has no effect. If None, the
+            vectors are random.
 
         Returns
         -------
@@ -1769,11 +1782,14 @@ class ContinuousDynamicalSystem:
             - If `log_base` is not positive or `log_base == 1`.
             - If `qr_interval` is not positive.
             - If `qr_interval > 1` and the integrator is adaptive.
+            - If `deviation_vectors` has the wrong shape or infinite or NaN
+              components, or if its vectors are linearly dependent.
         TypeError
             - If `sample_times` cannot be converted to a 1D array of real numbers.
             - If `method` is not a string.
             - If `total_time`, `transient_time`, or `log_base` is not a valid real number.
             - If `num_exponents`, `seed`, or `qr_interval` is not an integer.
+            - If `deviation_vectors` is not numeric.
 
         Warns
         -----
@@ -1852,6 +1868,9 @@ class ContinuousDynamicalSystem:
             raise ValueError("The logarithm function is not defined with base 1")
 
         validate_non_negative(seed, "seed", Integral)
+        deviation_vectors = initial_deviation_vectors(
+            deviation_vectors, num_exponents, self.__system_dimension
+        )
         validate_positive(qr_interval, "qr_interval", Integral)
         if qr_interval > 1 and self.integrator_info["adaptive"]:
             raise ValueError(
@@ -1875,6 +1894,7 @@ class ContinuousDynamicalSystem:
                 return_history=return_history,
                 sample_times=sample_times_arr,
                 seed=int(seed),
+                deviation_vectors=deviation_vectors,
                 qr_interval=int(qr_interval),
             )
         else:
@@ -1893,6 +1913,7 @@ class ContinuousDynamicalSystem:
                 return_history=return_history,
                 sample_times=sample_times_arr,
                 seed=int(seed),
+                deviation_vectors=deviation_vectors,
                 method=method,
                 qr_interval=int(qr_interval),
             )
@@ -2179,6 +2200,7 @@ class ContinuousDynamicalSystem:
         endpoint: bool | None = None,
         return_last_state: bool = False,
         sample_times: Sequence[numeric_t] | NDArray[np.float64] | None = None,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> NDArray[np.float64] | tuple[NDArray[np.float64], NDArray[np.float64]]:
         """
         Calculate the Smaller Alignment Index (SALI) for a continuous-time dynamical system.
@@ -2200,6 +2222,10 @@ class ContinuousDynamicalSystem:
             If `True`, return the time evolution of SALI.
         seed : int_t, optional
             Seed used to initialize the deviation vectors.
+            Every call with the same seed uses the same initial deviation
+            vectors, so by default all the points of a grid of initial
+            conditions do. This can create patterns that do not belong to the
+            dynamics.
         threshold : numeric_t, optional
             Early stopping threshold. If SALI becomes smaller than `threshold`,
             the computation is terminated.
@@ -2222,6 +2248,11 @@ class ContinuousDynamicalSystem:
             `total_time`, and duplicates created by the rounding are removed.
             If `None`, the history is stored at every
             accepted integration step.
+        deviation_vectors : numeric_like_t | None, optional
+            Initial deviation vectors, one per row, with shape `(2, d)`, where
+            `d` is the system dimension. They must be linearly independent.
+            They are normalized, but not orthogonalized. If given, `seed` has
+            no effect. If None, the vectors are random.
 
         Returns
         -------
@@ -2249,10 +2280,13 @@ class ContinuousDynamicalSystem:
             - If `u` does not match the system dimension.
             - If the number of parameters does not match the expected number.
             - If `total_time`, `transient_time`, or `threshold` is negative.
+            - If `deviation_vectors` has the wrong shape or infinite or NaN
+              components, or if its vectors are linearly dependent.
         TypeError
             - If `sample_times` cannot be converted to a 1D array of real numbers.
             - If `total_time`, `transient_time`, or `threshold` is not a valid real number.
             - If `seed` is not an integer.
+            - If `deviation_vectors` is not numeric.
 
         Warns
         -----
@@ -2312,6 +2346,9 @@ class ContinuousDynamicalSystem:
 
         validate_non_negative(threshold, "threshold", Real)
         validate_non_negative(seed, "seed", Integral)
+        deviation_vectors = initial_deviation_vectors(
+            deviation_vectors, 2, self.__system_dimension
+        )
 
         threshold = np.float64(threshold)
 
@@ -2340,6 +2377,7 @@ class ContinuousDynamicalSystem:
             return_history=return_history,
             sample_times=sample_times_arr,
             seed=int(seed),
+            deviation_vectors=deviation_vectors,
             threshold=threshold,
         )
 
@@ -2366,6 +2404,7 @@ class ContinuousDynamicalSystem:
         endpoint: bool | None = None,
         return_last_state: bool = False,
         sample_times: Sequence[numeric_t] | NDArray[np.float64] | None = None,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> NDArray[np.float64] | tuple[NDArray[np.float64], NDArray[np.float64]]:
         """
         Calculate the Linear Dependence Index (LDI_k) for a continuous-time dynamical system.
@@ -2389,6 +2428,10 @@ class ContinuousDynamicalSystem:
             If `True`, return the time evolution of LDI.
         seed : int_t, optional
             Seed used to initialize the deviation vectors.
+            Every call with the same seed uses the same initial deviation
+            vectors, so by default all the points of a grid of initial
+            conditions do. This can create patterns that do not belong to the
+            dynamics.
         threshold : numeric_t, optional
             Early stopping threshold. If LDI becomes smaller than `threshold`,
             the computation is terminated.
@@ -2411,6 +2454,11 @@ class ContinuousDynamicalSystem:
             `total_time`, and duplicates created by the rounding are removed.
             If `None`, the history is stored at every
             accepted integration step.
+        deviation_vectors : numeric_like_t | None, optional
+            Initial deviation vectors, one per row, with shape `(k, d)`, where
+            `d` is the system dimension. They must be linearly independent.
+            They are normalized, but not orthogonalized. If given, `seed` has
+            no effect. If None, the vectors are random.
 
         Returns
         -------
@@ -2440,10 +2488,13 @@ class ContinuousDynamicalSystem:
             - If `total_time`, `transient_time`, or `threshold` is negative.
             - If `k < 2`.
             - If `k > system_dimension`.
+            - If `deviation_vectors` has the wrong shape or infinite or NaN
+              components, or if its vectors are linearly dependent.
         TypeError
             - If `sample_times` cannot be converted to a 1D array of real numbers.
             - If `total_time`, `transient_time`, or `threshold` is not a valid real number.
             - If `k` or `seed` is not an integer.
+            - If `deviation_vectors` is not numeric.
 
         Warns
         -----
@@ -2493,6 +2544,9 @@ class ContinuousDynamicalSystem:
 
         validate_non_negative(threshold, "threshold", Real)
         validate_non_negative(seed, "seed", Integral)
+        deviation_vectors = initial_deviation_vectors(
+            deviation_vectors, k, self.__system_dimension
+        )
 
         threshold = np.float64(threshold)
 
@@ -2522,6 +2576,7 @@ class ContinuousDynamicalSystem:
             return_history=return_history,
             sample_times=sample_times_arr,
             seed=int(seed),
+            deviation_vectors=deviation_vectors,
             threshold=threshold,
         )
 
@@ -2549,6 +2604,7 @@ class ContinuousDynamicalSystem:
         endpoint: bool | None = None,
         return_last_state: bool = False,
         sample_times: Sequence[numeric_t] | NDArray[np.float64] | None = None,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> NDArray[np.float64] | tuple[NDArray[np.float64], NDArray[np.float64]]:
         """
         Calculate the Generalized Alignment Index (GALI_k) for a continuous-time
@@ -2578,6 +2634,10 @@ class ContinuousDynamicalSystem:
             - `"QR_HH"` : `numpy.linalg.qr`
         seed : int_t, optional
             Seed used to initialize the deviation vectors.
+            Every call with the same seed uses the same initial deviation
+            vectors, so by default all the points of a grid of initial
+            conditions do. This can create patterns that do not belong to the
+            dynamics.
         threshold : numeric_t, optional
             Early stopping threshold. If GALI becomes smaller than `threshold`,
             the computation is terminated.
@@ -2600,6 +2660,11 @@ class ContinuousDynamicalSystem:
             `total_time`, and duplicates created by the rounding are removed.
             If `None`, the history is stored at every
             accepted integration step.
+        deviation_vectors : numeric_like_t | None, optional
+            Initial deviation vectors, one per row, with shape `(k, d)`, where
+            `d` is the system dimension. They must be linearly independent.
+            They are normalized, but not orthogonalized. If given, `seed` has
+            no effect. If None, the vectors are random.
 
         Returns
         -------
@@ -2630,11 +2695,14 @@ class ContinuousDynamicalSystem:
             - If `k < 2`.
             - If `k > system_dimension`.
             - If `method` is not one of `"DET"`, `"QR"`, or `"QR_HH"`.
+            - If `deviation_vectors` has the wrong shape or infinite or NaN
+              components, or if its vectors are linearly dependent.
         TypeError
             - If `sample_times` cannot be converted to a 1D array of real numbers.
             - If `total_time`, `transient_time`, or `threshold` is not a valid real number.
             - If `k` or `seed` is not an integer.
             - If `method` is not a string.
+            - If `deviation_vectors` is not numeric.
 
         Warns
         -----
@@ -2684,6 +2752,9 @@ class ContinuousDynamicalSystem:
 
         validate_non_negative(threshold, "threshold", Real)
         validate_non_negative(seed, "seed", Integral)
+        deviation_vectors = initial_deviation_vectors(
+            deviation_vectors, k, self.__system_dimension
+        )
 
         if not isinstance(method, str):
             raise TypeError("method must be a string")
@@ -2721,6 +2792,7 @@ class ContinuousDynamicalSystem:
             sample_times=sample_times_arr,
             method=method,
             seed=int(seed),
+            deviation_vectors=deviation_vectors,
             threshold=threshold,
         )
 

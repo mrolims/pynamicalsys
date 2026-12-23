@@ -48,6 +48,7 @@ def sali_sep(
     threshold: np.float64,
     integrator_traj_tan: symplectic_tangent_step_t,
     sample_steps: NDArray[np.int64] | None = None,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the Smaller Alignment Index (SALI) for a separable Hamiltonian
@@ -89,6 +90,9 @@ def sali_sep(
         Early stopping threshold. Integration stops when SALI falls below this value.
     integrator_traj_tan : symplectic_tangent_step_t
         Symplectic step for the trajectory and tangent dynamics.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(2 * dof, 2)`.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -106,9 +110,12 @@ def sali_sep(
     neq = 2 * dof
 
     np.random.seed(seed)
-    dv = -np.float64(1.0) + np.float64(2.0) * np.random.rand(neq, 2)
-    dv, _ = qr(dv)
-    dv = np.ascontiguousarray(dv)
+    if deviation_vectors is None:
+        dv = -np.float64(1.0) + np.float64(2.0) * np.random.rand(neq, 2)
+        dv, _ = qr(dv)
+        dv = np.ascontiguousarray(dv)
+    else:
+        dv = deviation_vectors.copy()
 
     history = np.zeros((num_steps, 2), dtype=np.float64)
     sali_val = np.float64(0.0)
@@ -186,6 +193,7 @@ def sali_imp(
     max_iter: int,
     integrator_traj_tan: symplectic_tangent_step_t,
     sample_steps: NDArray[np.int64] | None = None,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the Smaller Alignment Index (SALI) for a general (possibly
@@ -227,6 +235,9 @@ def sali_imp(
         Maximum Newton iterations per step.
     integrator_traj_tan : symplectic_tangent_step_t
         Symplectic step for the trajectory and tangent dynamics.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(2 * dof, 2)`.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -244,9 +255,12 @@ def sali_imp(
     neq = 2 * dof
 
     np.random.seed(seed)
-    dv = -np.float64(1.0) + np.float64(2.0) * np.random.rand(neq, 2)
-    dv, _ = qr(dv)
-    dv = np.ascontiguousarray(dv)
+    if deviation_vectors is None:
+        dv = -np.float64(1.0) + np.float64(2.0) * np.random.rand(neq, 2)
+        dv, _ = qr(dv)
+        dv = np.ascontiguousarray(dv)
+    else:
+        dv = deviation_vectors.copy()
 
     history = np.zeros((num_steps, 2), dtype=np.float64)
     sali_val = np.float64(0.0)

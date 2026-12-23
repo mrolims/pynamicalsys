@@ -344,7 +344,10 @@ Numerical options
     The calculation stops when the indicator falls below this value. The default ``1e-16`` is close to the smallest value the indicators can resolve in double precision. Set ``threshold=0.0`` to integrate up to ``total_time`` regardless of the indicator.
 
 ``seed``
-    Initializes the random deviation vectors. It defaults to ``13121989``.
+    Initializes the random deviation vectors. It defaults to ``13121989``. Every orbit starts with the same vectors unless ``seed`` changes, which can create patterns that are not in the dynamics on a grid of initial conditions. The :doc:`alignment indices page for discrete systems <dds_alignment_indices>` shows an example.
+
+``deviation_vectors``
+    Initial deviation vectors, one per row, with shape ``(2, 2 * dof)`` for ``SALI`` and ``(k, 2 * dof)`` for ``GALI`` and ``LDI``, where ``dof`` is the number of degrees of freedom. The components along the coordinates come first and those along the momenta last. They must be linearly independent. The methods normalize them but do not make them orthogonal. When they are given, ``seed`` is not used.
 
 ``sample_times`` and ``return_last_state``
     With ``return_history=True``, ``sample_times`` stores the history only at the requested times, each rounded to the nearest integration step, and ``return_last_state`` returns the coordinates and momenta at the time the integration stopped. Both behave as in ``lyapunov``, described on the :doc:`Lyapunov exponents <hs_lyapunov>` page.

@@ -252,6 +252,9 @@ Numerical options
 ``seed``
     The seed initializes the deviation vectors. For a sufficiently converged calculation, the estimated exponents should not depend materially on this initial orientation.
 
+``deviation_vectors``
+    Initial deviation vectors, one per row, with shape ``(num_exponents, d)``. They must be linearly independent, and they are orthonormalized starting from the first one. With ``num_exponents=1`` a single vector is enough. When they are given, ``seed`` is not used.
+
 ``qr_interval``
     The number of accepted integration steps between successive reorthonormalizations of the deviation vectors. The default ``1`` reorthonormalizes after every step. Larger values reduce the cost of the QR decompositions, which is relevant for high-dimensional systems. Values greater than ``1`` require a fixed-step integrator, because the step-size control of an adaptive integrator loses accuracy on deviation vectors that are not reorthonormalized at every step.
 

@@ -291,6 +291,63 @@ def initial_deviation_vector(
     return v
 
 
+def initial_deviation_vectors(
+    deviation_vectors: numeric_like_t | None, num_vectors: int, dimension: int
+) -> NDArray[np.float64] | None:
+    """
+    Validate and normalize the initial deviation vectors chosen by the user.
+
+    Parameters
+    ----------
+    deviation_vectors : array_like or None
+        Array of shape `(num_vectors, dimension)`, with one vector per row. A
+        single vector can also have shape `(dimension,)`.
+    num_vectors : int
+        Number of deviation vectors of the method.
+    dimension : int
+        Number of components of each vector.
+
+    Returns
+    -------
+    NDArray[np.float64] or None
+        Array of shape `(dimension, num_vectors)`, with one unit vector per
+        column, as the compiled functions expect. None if `deviation_vectors`
+        is None, in which case those functions draw random vectors.
+
+    Raises
+    ------
+    TypeError
+        If `deviation_vectors` is not numeric.
+    ValueError
+        If `deviation_vectors` has the wrong shape, has infinite or NaN
+        components, or if its vectors are linearly dependent.
+    """
+    if deviation_vectors is None:
+        return None
+
+    num_vectors = int(num_vectors)
+    try:
+        v = np.array(deviation_vectors, dtype=np.float64)
+    except (TypeError, ValueError) as error:
+        raise TypeError("deviation_vectors must be a 2D array of numbers") from error
+    if num_vectors == 1 and v.shape == (dimension,):
+        v = v.reshape(1, dimension)
+    if v.shape != (num_vectors, dimension):
+        raise ValueError(
+            f"deviation_vectors must have shape ({num_vectors}, {dimension}), "
+            f"with one vector per row, got {v.shape}"
+        )
+    if not np.all(np.isfinite(v)):
+        raise ValueError("deviation_vectors must have finite components")
+    norms = np.linalg.norm(v, axis=1, keepdims=True)
+    if not np.all(norms > 0.0):
+        raise ValueError("deviation_vectors must not contain a zero vector")
+    v = v / norms
+    if np.linalg.matrix_rank(v) < num_vectors:
+        raise ValueError("deviation_vectors must be linearly independent")
+    return np.ascontiguousarray(v.T)
+
+
 def validate_axis(axis, system_dimension):
     """
     Validate that axis is a non-negative integer within system dimension bounds.

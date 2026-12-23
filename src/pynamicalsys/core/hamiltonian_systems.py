@@ -108,6 +108,7 @@ from pynamicalsys.common.validators import (
     validate_clv_subspaces,
     validate_norm,
     initial_deviation_vector,
+    initial_deviation_vectors,
 )
 
 from pynamicalsys.continuous_time.validators import validate_sample_times
@@ -998,6 +999,7 @@ class HamiltonianSystem:
         method: str = "QR",
         return_last_state: bool = False,
         sample_times: Sequence[numeric_t] | NDArray[np.float64] | None = None,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> (
         NDArray[np.float64]
         | np.float64
@@ -1028,6 +1030,10 @@ class HamiltonianSystem:
             If `True`, return the time evolution of the exponents.
         seed : int_t, optional
             Random seed used to initialize the deviation vectors.
+            Every call with the same seed uses the same initial deviation
+            vectors, so by default all the points of a grid of initial
+            conditions do. This can create patterns that do not belong to the
+            dynamics.
         log_base : numeric_t, optional
             Base of the logarithm used in the exponent calculation.
         qr_interval : int_t, optional
@@ -1049,6 +1055,13 @@ class HamiltonianSystem:
             stays constant, and the first column of the history contains the
             times actually stored. Requires `return_history=True`. If `None`,
             the history is stored at every reorthonormalization.
+        deviation_vectors : numeric_like_t | None, optional
+            Initial deviation vectors, one per row, with shape `(num_exponents,
+            2 * dof)`, with the components along `q` first and those along `p`
+            last. They must be linearly independent. They are orthonormalized,
+            and the direction of the first one does not change. If
+            `num_exponents` is 1, a single vector can also be passed. If given,
+            `seed` has no effect. If None, the vectors are random.
 
         Returns
         -------
@@ -1076,11 +1089,14 @@ class HamiltonianSystem:
             `[1, 2 * degrees_of_freedom]`.
             If `log_base` is not positive or `log_base == 1`.
             If `method` is not `"QR"` or `"QR_HH"`.
+            If `deviation_vectors` has the wrong shape or infinite or NaN
+            components, or if its vectors are linearly dependent.
         TypeError
             If `sample_times` cannot be converted to a 1D array of real numbers.
             If `method` is not a string.
             If `seed`, `qr_interval`, or `num_exponents` are not integers.
             If `total_time` or `log_base` is not a valid real number.
+            If `deviation_vectors` is not numeric.
 
         Warns
         -----
@@ -1119,6 +1135,9 @@ class HamiltonianSystem:
             raise TypeError("return_history must be a boolean")
 
         validate_non_negative(seed, "seed", Integral)
+        deviation_vectors = initial_deviation_vectors(
+            deviation_vectors, num_exponents, 2 * self.__degrees_of_freedom
+        )
         validate_positive(qr_interval, "qr_interval", Integral)
 
         validate_positive(log_base, "log_base", Real)
@@ -1162,6 +1181,7 @@ class HamiltonianSystem:
                     return_history=return_history,
                     sample_steps=sample_steps,
                     seed=int(seed),
+                    deviation_vectors=deviation_vectors,
                     log_base=log_base,
                     method=method,
                     integrator_traj_tan=self.__traj_tan_integrator_func,
@@ -1181,6 +1201,7 @@ class HamiltonianSystem:
                     return_history=return_history,
                     sample_steps=sample_steps,
                     seed=int(seed),
+                    deviation_vectors=deviation_vectors,
                     log_base=log_base,
                     integrator_traj_tan=self.__traj_tan_integrator_func,
                 )
@@ -1200,6 +1221,7 @@ class HamiltonianSystem:
                     return_history=return_history,
                     sample_steps=sample_steps,
                     seed=int(seed),
+                    deviation_vectors=deviation_vectors,
                     log_base=log_base,
                     method=method,
                     tol=self.__tol,
@@ -1219,6 +1241,7 @@ class HamiltonianSystem:
                     return_history=return_history,
                     sample_steps=sample_steps,
                     seed=int(seed),
+                    deviation_vectors=deviation_vectors,
                     log_base=log_base,
                     tol=self.__tol,
                     max_iter=self.__max_iter,
@@ -1712,6 +1735,7 @@ class HamiltonianSystem:
         threshold: numeric_t = 1e-16,
         return_last_state: bool = False,
         sample_times: Sequence[numeric_t] | NDArray[np.float64] | None = None,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> (
         NDArray[np.float64]
         | tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]
@@ -1741,6 +1765,10 @@ class HamiltonianSystem:
             If `True`, return the time evolution of SALI.
         seed : int_t, optional
             Random seed used to initialize the deviation vectors.
+            Every call with the same seed uses the same initial deviation
+            vectors, so by default all the points of a grid of initial
+            conditions do. This can create patterns that do not belong to the
+            dynamics.
         threshold : numeric_t, optional
             Early stopping threshold. Integration stops when `SALI < threshold`.
         return_last_state : bool, optional
@@ -1752,6 +1780,12 @@ class HamiltonianSystem:
             stays constant, and the first column of the history contains the
             times actually stored. Requires `return_history=True`. If `None`,
             the history is stored at every integration step.
+        deviation_vectors : numeric_like_t | None, optional
+            Initial deviation vectors, one per row, with shape `(2, 2 * dof)`,
+            with the components along `q` first and those along `p` last. They
+            must be linearly independent. They are normalized, but not
+            orthogonalized. If given, `seed` has no effect. If None, the
+            vectors are random.
 
         Returns
         -------
@@ -1774,11 +1808,14 @@ class HamiltonianSystem:
             If `total_time` is not positive.
             If `threshold` is negative.
             If the number of parameters does not match the expected number.
+            If `deviation_vectors` has the wrong shape or infinite or NaN
+            components, or if its vectors are linearly dependent.
         TypeError
             If `sample_times` cannot be converted to a 1D array of real numbers.
             If `return_history` is not boolean.
             If `seed` is not an integer.
             If `total_time` or `threshold` is not a valid real number.
+            If `deviation_vectors` is not numeric.
 
         Warns
         -----
@@ -1810,6 +1847,9 @@ class HamiltonianSystem:
             raise TypeError("return_history must be a boolean")
 
         validate_non_negative(seed, "seed", Integral)
+        deviation_vectors = initial_deviation_vectors(
+            deviation_vectors, 2, 2 * self.__degrees_of_freedom
+        )
         validate_non_negative(threshold, "threshold", Real)
         threshold = np.float64(threshold)
 
@@ -1839,6 +1879,7 @@ class HamiltonianSystem:
                 return_history=return_history,
                 sample_steps=sample_steps,
                 seed=int(seed),
+                deviation_vectors=deviation_vectors,
                 threshold=threshold,
                 integrator_traj_tan=self.__traj_tan_integrator_func,
             )
@@ -1855,6 +1896,7 @@ class HamiltonianSystem:
                 return_history=return_history,
                 sample_steps=sample_steps,
                 seed=int(seed),
+                deviation_vectors=deviation_vectors,
                 threshold=threshold,
                 tol=self.__tol,
                 max_iter=self.__max_iter,
@@ -1881,6 +1923,7 @@ class HamiltonianSystem:
         threshold: numeric_t = 1e-16,
         return_last_state: bool = False,
         sample_times: Sequence[numeric_t] | NDArray[np.float64] | None = None,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> (
         NDArray[np.float64]
         | tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]
@@ -1912,6 +1955,10 @@ class HamiltonianSystem:
             If `True`, return the time evolution of LDI.
         seed : int_t, optional
             Random seed used to initialize the deviation vectors.
+            Every call with the same seed uses the same initial deviation
+            vectors, so by default all the points of a grid of initial
+            conditions do. This can create patterns that do not belong to the
+            dynamics.
         threshold : numeric_t, optional
             Early stopping threshold. Integration stops when `LDI < threshold`.
         return_last_state : bool, optional
@@ -1923,6 +1970,12 @@ class HamiltonianSystem:
             stays constant, and the first column of the history contains the
             times actually stored. Requires `return_history=True`. If `None`,
             the history is stored at every integration step.
+        deviation_vectors : numeric_like_t | None, optional
+            Initial deviation vectors, one per row, with shape `(k, 2 * dof)`,
+            with the components along `q` first and those along `p` last. They
+            must be linearly independent. They are normalized, but not
+            orthogonalized. If given, `seed` has no effect. If None, the
+            vectors are random.
 
         Returns
         -------
@@ -1946,11 +1999,14 @@ class HamiltonianSystem:
             If `k` is not in `[2, 2 * degrees_of_freedom]`.
             If `threshold` is negative.
             If the number of parameters does not match the expected number.
+            If `deviation_vectors` has the wrong shape or infinite or NaN
+            components, or if its vectors are linearly dependent.
         TypeError
             If `sample_times` cannot be converted to a 1D array of real numbers.
             If `return_history` is not boolean.
             If `k` or `seed` is not an integer.
             If `total_time` or `threshold` is not a valid real number.
+            If `deviation_vectors` is not numeric.
 
         Warns
         -----
@@ -1986,6 +2042,9 @@ class HamiltonianSystem:
             raise TypeError("return_history must be a boolean")
 
         validate_non_negative(seed, "seed", Integral)
+        deviation_vectors = initial_deviation_vectors(
+            deviation_vectors, k, 2 * self.__degrees_of_freedom
+        )
         validate_non_negative(threshold, "threshold", Real)
         threshold = np.float64(threshold)
 
@@ -2016,6 +2075,7 @@ class HamiltonianSystem:
                 return_history=return_history,
                 sample_steps=sample_steps,
                 seed=int(seed),
+                deviation_vectors=deviation_vectors,
                 threshold=threshold,
                 integrator_traj_tan=self.__traj_tan_integrator_func,
             )
@@ -2033,6 +2093,7 @@ class HamiltonianSystem:
                 return_history=return_history,
                 sample_steps=sample_steps,
                 seed=int(seed),
+                deviation_vectors=deviation_vectors,
                 threshold=threshold,
                 tol=self.__tol,
                 max_iter=self.__max_iter,
@@ -2060,6 +2121,7 @@ class HamiltonianSystem:
         method: str = "QR",
         return_last_state: bool = False,
         sample_times: Sequence[numeric_t] | NDArray[np.float64] | None = None,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> (
         NDArray[np.float64]
         | tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]
@@ -2091,6 +2153,10 @@ class HamiltonianSystem:
             If `True`, return the time evolution of GALI.
         seed : int_t, optional
             Random seed used to initialize the deviation vectors.
+            Every call with the same seed uses the same initial deviation
+            vectors, so by default all the points of a grid of initial
+            conditions do. This can create patterns that do not belong to the
+            dynamics.
         threshold : numeric_t, optional
             Early stopping threshold. Integration stops when `GALI < threshold`.
         method : str, optional
@@ -2107,6 +2173,12 @@ class HamiltonianSystem:
             stays constant, and the first column of the history contains the
             times actually stored. Requires `return_history=True`. If `None`,
             the history is stored at every integration step.
+        deviation_vectors : numeric_like_t | None, optional
+            Initial deviation vectors, one per row, with shape `(k, 2 * dof)`,
+            with the components along `q` first and those along `p` last. They
+            must be linearly independent. They are normalized, but not
+            orthogonalized. If given, `seed` has no effect. If None, the
+            vectors are random.
 
         Returns
         -------
@@ -2131,12 +2203,15 @@ class HamiltonianSystem:
             If `threshold` is negative.
             If `method` is not `"DET"`, `"QR"`, or `"QR_HH"`.
             If the number of parameters does not match the expected number.
+            If `deviation_vectors` has the wrong shape or infinite or NaN
+            components, or if its vectors are linearly dependent.
         TypeError
             If `sample_times` cannot be converted to a 1D array of real numbers.
             If `return_history` is not boolean.
             If `k` or `seed` is not an integer.
             If `method` is not a string.
             If `total_time` or `threshold` is not a valid real number.
+            If `deviation_vectors` is not numeric.
 
         Warns
         -----
@@ -2172,6 +2247,9 @@ class HamiltonianSystem:
             raise TypeError("return_history must be a boolean")
 
         validate_non_negative(seed, "seed", Integral)
+        deviation_vectors = initial_deviation_vectors(
+            deviation_vectors, k, 2 * self.__degrees_of_freedom
+        )
         validate_non_negative(threshold, "threshold", Real)
         threshold = np.float64(threshold)
 
@@ -2209,6 +2287,7 @@ class HamiltonianSystem:
                 return_history=return_history,
                 sample_steps=sample_steps,
                 seed=int(seed),
+                deviation_vectors=deviation_vectors,
                 threshold=threshold,
                 method=method,
                 integrator_traj_tan=self.__traj_tan_integrator_func,
@@ -2226,6 +2305,7 @@ class HamiltonianSystem:
                 return_history=return_history,
                 sample_steps=sample_steps,
                 seed=int(seed),
+                deviation_vectors=deviation_vectors,
                 threshold=threshold,
                 method=method,
                 tol=self.__tol,

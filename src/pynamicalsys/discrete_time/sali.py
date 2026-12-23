@@ -37,6 +37,7 @@ def sali(
     transient_time: Optional[int_t] = None,
     seed: int_t = 13121989,
     tangent_dimension: Optional[int_t] = None,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the Smallest Alignment Index (SALI) for a discrete dynamical system.
@@ -74,6 +75,9 @@ def sali(
     tangent_dimension : Optional[int_t], optional
         Number of leading coordinates that can be perturbed. The deviation
         vectors start with zeros in the other ones. If None, all `neq`.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(tangent_dimension, 2)`.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -102,8 +106,11 @@ def sali(
 
     # Only need 2 vectors for SALI
     num_rows = neq if tangent_dimension is None else tangent_dimension
-    v = np.ascontiguousarray(np.random.rand(num_rows, 2))
-    v, _ = qr(v)
+    if deviation_vectors is None:
+        v = np.ascontiguousarray(np.random.rand(num_rows, 2))
+        v, _ = qr(v)
+    else:
+        v = deviation_vectors
     v = pad_rows(v, neq)
 
     sample_size = total_time - (transient_time if transient_time is not None else 0)

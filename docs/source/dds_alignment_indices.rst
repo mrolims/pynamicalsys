@@ -291,6 +291,76 @@ its determinant is :math:`\prod_{i=1}^{k}\sigma_i^2`. Therefore
 
 This exact identity and the common decay rate for discrete and continuous chaotic systems are derived in `Sales et al. (2026) <https://doi.org/10.1016/j.chaos.2026.117884>`_. GALI and LDI are mathematically identical for the same normalized deviation vectors, while their numerical implementations differ. GALI uses a determinant or QR factorization, and LDI uses a singular value decomposition.
 
+Choosing the initial deviation vectors
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+By default, the indicators draw random deviation vectors from ``seed``, so every trajectory starts with the same ones unless ``seed`` changes. In two-dimensional maps this creates patterns that are not in the dynamics. On a regular trajectory SALI decays as :math:`n^{-2}`, but only as :math:`n^{-1}` if one of the initial vectors is tangent to the invariant curve (`Skokos et al. (2007) <https://doi.org/10.1016/j.physd.2007.04.004>`_). On a grid of initial conditions, SALI is therefore too large along the lines where this happens.
+
+Set the vectors with ``deviation_vectors``, one per row. Two pairs without a common direction cannot both have a vector tangent to the same invariant curve, so the smaller of their two values does not have this problem. Compare it with a single pair in the standard map:
+
+.. code-block:: python
+
+    from joblib import Parallel, delayed
+
+    standard_map = dds(model="standard map")
+    standard_map.set_parameters([0.9])
+
+    grid_size = 300
+    grid_time = 1_000
+    x_values = np.linspace(0.0, 1.0, grid_size)
+    y_values = np.linspace(0.0, 1.0, grid_size)
+    pairs = np.array(
+        [
+            [[1.0, 0.0], [0.0, 1.0]],
+            [[1.0, 1.0], [-1.0, 1.0]],
+        ]
+    )
+
+    def sali_of_each_pair(x, y):
+        return [
+            standard_map.SALI([x, y], grid_time, deviation_vectors=pair)
+            for pair in pairs
+        ]
+
+    sali_values = Parallel(n_jobs=-1)(
+        delayed(sali_of_each_pair)(x, y) for x in x_values for y in y_values
+    )
+    sali_values = np.array(sali_values).reshape(grid_size, grid_size, 2)
+
+    single_pair = sali_values[:, :, 0]
+    smallest_value = sali_values.min(axis=2)
+
+.. code-block:: python
+
+    titles = ["One pair", "Smallest of two pairs"]
+
+    ps = PlotStyler()
+    ps.apply_style()
+    fig, ax = plt.subplots(1, 2, figsize=(11, 4.5), sharex=True, sharey=True)
+    for i, values in enumerate([single_pair, smallest_value]):
+        mesh = ax[i].pcolormesh(
+            x_values,
+            y_values,
+            np.log10(np.maximum(values, 1e-16)).T,
+            cmap="nipy_spectral",
+            vmin=-8,
+            vmax=0,
+            shading="auto",
+        )
+        ax[i].set_title(titles[i])
+        ax[i].set_xlabel("$x$")
+    ax[0].set_ylabel("$y$")
+    fig.colorbar(mesh, ax=ax, label=r"$\log_{10}\mathrm{SALI}$")
+    plt.show()
+
+.. figure:: images/standard_map_sali_grid.png
+    :align: center
+    :width: 100%
+
+    SALI after 1000 iterations of the standard map with :math:`k=0.9`, with one pair of initial deviation vectors (left) and with the smallest value of two pairs (right). The color scale stops at :math:`10^{-8}`, so the chaotic trajectories have the first color.
+
+With one pair, two lines of large values cross the main island, one for each vector. They disappear with the second pair. ``GALI`` and ``LDI`` with ``k=2`` behave in the same way.
+
 Benchmarking the formulations
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -382,6 +452,9 @@ Numerical options
 
 ``transient_time`` and ``seed``
     The number of iterations discarded before the deviation vectors are evolved, which defaults to zero, and the seed of the random deviation vectors, which defaults to ``13121989``.
+
+``deviation_vectors``
+    Initial deviation vectors, one per row, with shape ``(2, d)`` for ``SALI`` and ``(k, d)`` for ``GALI`` and ``LDI``, where ``d`` is the dimension of the map. They must be linearly independent. The methods normalize them but do not make them orthogonal. When they are given, ``seed`` is not used.
 
 ``sample_times`` and ``return_last_state``
     With ``return_history=True``, ``sample_times`` stores the history only at the requested iterations, as in the examples above, and ``return_last_state=True`` also returns the state at the iteration where the calculation stopped. Both behave as in ``lyapunov``, described on the :doc:`Lyapunov exponents <dds_lyapunov>` page.

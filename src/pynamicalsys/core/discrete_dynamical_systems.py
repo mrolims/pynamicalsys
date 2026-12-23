@@ -168,6 +168,7 @@ from pynamicalsys.common.validators import (
     validate_clv_subspaces,
     validate_norm,
     initial_deviation_vector,
+    initial_deviation_vectors,
 )
 
 
@@ -3677,6 +3678,7 @@ class DiscreteDynamicalSystem:
         log_base: numeric_t = np.e,
         return_last_state: bool = False,
         seed: int_t = 13121989,
+        deviation_vectors: numeric_like_t | None = None,
     ):
         """Compute Lyapunov exponents using specified numerical method.
 
@@ -3717,6 +3719,17 @@ class DiscreteDynamicalSystem:
             Seed of the random deviation vectors with `method="QR"` or
             `"QR_HH"`. The `"ER"` method and one-dimensional maps do not use
             it. Default is 13121989.
+            Every call with the same seed uses the same initial deviation
+            vectors, so by default all the points of a grid of initial
+            conditions do. This can create patterns that do not belong to the
+            dynamics.
+        deviation_vectors : numeric_like_t | None, optional
+            Initial deviation vectors, one per row, with shape `(num_exponents,
+            d)`, where `d` is the system dimension. They must be linearly
+            independent. They are orthonormalized, and the direction of the
+            first one does not change. If `num_exponents` is 1, a single vector
+            can also be passed. If given, `seed` has no effect. If None, the
+            vectors are random. The `"ER"` method does not accept them.
 
         Returns
         -------
@@ -3754,6 +3767,9 @@ class DiscreteDynamicalSystem:
             - If `log_base` is not positive, or is equal to 1.
             - If `num_exponents` is not positive or is larger than the system
               dimension.
+            - If `deviation_vectors` has the wrong shape or infinite or NaN
+              components, or if its vectors are linearly dependent.
+            - If `deviation_vectors` is given with `method="ER"`.
         TypeError
             - If `u` is not a scalar or array-like type.
             - If `parameters` is not a scalar or array-like type.
@@ -3764,6 +3780,7 @@ class DiscreteDynamicalSystem:
             - If `seed` is not an integer.
             - If sample_times cannot be converted to a 1D array of integers.
             - If `method` is not a string.
+            - If `deviation_vectors` is not numeric.
 
         Warns
         -----
@@ -3861,6 +3878,12 @@ class DiscreteDynamicalSystem:
         if isinstance(seed, bool) or not isinstance(seed, Integral):
             raise TypeError("seed must be an integer")
 
+        if deviation_vectors is not None and method == "ER":
+            raise ValueError("method='ER' does not accept deviation_vectors")
+        deviation_vectors = initial_deviation_vectors(
+            deviation_vectors, num_exponents, self._physical_dimension
+        )
+
         # Dispatch to appropriate computation
         if self._physical_dimension == 1:
             result, u = lyapunov_1D(
@@ -3915,6 +3938,7 @@ class DiscreteDynamicalSystem:
                     log_base,
                     seed,
                     self._physical_dimension,
+                    deviation_vectors,
                 )
 
         if return_history:
@@ -3952,6 +3976,7 @@ class DiscreteDynamicalSystem:
         log_base: float = np.e,
         return_points: bool = False,
         seed: int_t = 13121989,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> Union[NDArray[np.float64], Tuple[NDArray[np.float64], NDArray[np.float64]]]:
         """Compute finite-time Lyapunov exponents along a trajectory.
 
@@ -4005,6 +4030,17 @@ class DiscreteDynamicalSystem:
             window with `method="QR"` or `"QR_HH"`. The `"ER"` method does not
             use it.
             Default is 13121989.
+            Every call with the same seed uses the same initial deviation
+            vectors, so by default all the points of a grid of initial
+            conditions do. This can create patterns that do not belong to the
+            dynamics.
+        deviation_vectors : numeric_like_t | None, optional
+            Initial deviation vectors, one per row, with shape `(num_exponents,
+            d)`, where `d` is the system dimension. They must be linearly
+            independent. They are orthonormalized, and the direction of the
+            first one does not change. If `num_exponents` is 1, a single vector
+            can also be passed. If given, `seed` has no effect. If None, the
+            vectors are random. The `"ER"` method does not accept them.
 
         Returns
         -------
@@ -4036,6 +4072,9 @@ class DiscreteDynamicalSystem:
             - If `method` is not "ER", "QR", or "QR_HH", or if it is "ER" and the system is not two-dimensional.
             - If `num_exponents` is not positive or is larger than the system dimension.
             - If `log_base` is not positive, or is equal to 1.
+            - If `deviation_vectors` has the wrong shape or infinite or NaN
+              components, or if its vectors are linearly dependent.
+            - If `deviation_vectors` is given with `method="ER"`.
         TypeError
             - If `u` is not a scalar or array-like type.
             - If `parameters` is not a scalar or array-like type.
@@ -4044,6 +4083,7 @@ class DiscreteDynamicalSystem:
             - If `method` is not a string.
             - If `return_points` is not a boolean.
             - If `seed` is not an integer.
+            - If `deviation_vectors` is not numeric.
 
         Notes
         -----
@@ -4116,6 +4156,12 @@ class DiscreteDynamicalSystem:
         if isinstance(seed, bool) or not isinstance(seed, Integral):
             raise TypeError("seed must be an integer")
 
+        if deviation_vectors is not None and method == "ER":
+            raise ValueError("method='ER' does not accept deviation_vectors")
+        deviation_vectors = initial_deviation_vectors(
+            deviation_vectors, num_exponents, self._physical_dimension
+        )
+
         return finite_time_lyapunov(
             u,
             parameters,
@@ -4130,6 +4176,7 @@ class DiscreteDynamicalSystem:
             return_points=return_points,
             seed=seed,
             tangent_dimension=self._physical_dimension,
+            deviation_vectors=deviation_vectors,
         )
 
     def CLV(
@@ -4605,6 +4652,7 @@ class DiscreteDynamicalSystem:
         seed: int_t = 13121989,
         return_last_state: bool = False,
         tol: numeric_t | None = None,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> (
         float
         | NDArray[np.float64]
@@ -4645,6 +4693,10 @@ class DiscreteDynamicalSystem:
             computation. If None, no transient is discarded.
         seed : int_t, optional
             Seed used to initialize the deviation vectors. Default is 13121989.
+            Every call with the same seed uses the same initial deviation
+            vectors, so by default all the points of a grid of initial
+            conditions do. This can create patterns that do not belong to the
+            dynamics.
         return_last_state : bool, optional
             If True, also return the state of the system at the iteration where
             the computation stopped: `total_time`, or the iteration at which
@@ -4653,6 +4705,11 @@ class DiscreteDynamicalSystem:
             Deprecated name of `threshold`. Passing it emits a
             `DeprecationWarning`, and it will stop working in a future
             version. Use `threshold` instead.
+        deviation_vectors : numeric_like_t | None, optional
+            Initial deviation vectors, one per row, with shape `(2, d)`, where
+            `d` is the system dimension. They must be linearly independent.
+            They are normalized, but not orthogonalized. If given, `seed` has
+            no effect. If None, the vectors are random.
 
         Returns
         -------
@@ -4684,6 +4741,8 @@ class DiscreteDynamicalSystem:
             - If `sample_times` is not a 1D array of integers, or contains values
               outside `(transient_time, total_time]`.
             - If `threshold` is negative.
+            - If `deviation_vectors` has the wrong shape or infinite or NaN
+              components, or if its vectors are linearly dependent.
         TypeError
             - If `u` is not a scalar or array-like numeric object.
             - If `parameters` is not a scalar or array-like numeric object.
@@ -4692,6 +4751,7 @@ class DiscreteDynamicalSystem:
             - If `threshold` is not numeric.
             - If both `threshold` and the deprecated `tol` are passed.
             - If `seed` is not an integer.
+            - If `deviation_vectors` is not numeric.
 
         Warns
         -----
@@ -4771,6 +4831,10 @@ class DiscreteDynamicalSystem:
         if not isinstance(seed, Integral):
             raise TypeError("seed must be an integer")
 
+        deviation_vectors = initial_deviation_vectors(
+            deviation_vectors, 2, self._physical_dimension
+        )
+
         result, u = sali(
             u,
             parameters,
@@ -4783,6 +4847,7 @@ class DiscreteDynamicalSystem:
             tol=threshold,
             seed=seed,
             tangent_dimension=self._physical_dimension,
+            deviation_vectors=deviation_vectors,
         )
 
         if return_history:
@@ -4809,6 +4874,7 @@ class DiscreteDynamicalSystem:
         seed: int = 13121989,
         return_last_state: bool = False,
         tol: numeric_t | None = None,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> (
         float
         | NDArray[np.float64]
@@ -4850,6 +4916,10 @@ class DiscreteDynamicalSystem:
             computation. If None, no transient is discarded.
         seed : int, optional
             Seed used to initialize the deviation vectors. Default is 13121989.
+            Every call with the same seed uses the same initial deviation
+            vectors, so by default all the points of a grid of initial
+            conditions do. This can create patterns that do not belong to the
+            dynamics.
         return_last_state : bool, optional
             If True, also return the state of the system at the iteration where
             the computation stopped: `total_time`, or the iteration at which
@@ -4858,6 +4928,11 @@ class DiscreteDynamicalSystem:
             Deprecated name of `threshold`. Passing it emits a
             `DeprecationWarning`, and it will stop working in a future
             version. Use `threshold` instead.
+        deviation_vectors : numeric_like_t | None, optional
+            Initial deviation vectors, one per row, with shape `(k, d)`, where
+            `d` is the system dimension. They must be linearly independent.
+            They are normalized, but not orthogonalized. If given, `seed` has
+            no effect. If None, the vectors are random.
 
         Returns
         -------
@@ -4889,6 +4964,8 @@ class DiscreteDynamicalSystem:
               outside `(transient_time, total_time]`.
             - If `k` is not in the interval `[2, system_dimension]`.
             - If `threshold` is negative.
+            - If `deviation_vectors` has the wrong shape or infinite or NaN
+              components, or if its vectors are linearly dependent.
         TypeError
             - If `u` is not a scalar or array-like numeric object.
             - If `parameters` is not a scalar or array-like numeric object.
@@ -4898,6 +4975,7 @@ class DiscreteDynamicalSystem:
             - If both `threshold` and the deprecated `tol` are passed.
             - If `seed` is not an integer.
             - If `k` is not an integer.
+            - If `deviation_vectors` is not numeric.
 
         Warns
         -----
@@ -4978,6 +5056,10 @@ class DiscreteDynamicalSystem:
         if not isinstance(seed, Integral):
             raise TypeError("seed must be an integer")
 
+        deviation_vectors = initial_deviation_vectors(
+            deviation_vectors, k, self._physical_dimension
+        )
+
         # Call underlying implementation
         result, u = ldi_k(
             u,
@@ -4992,6 +5074,7 @@ class DiscreteDynamicalSystem:
             tol=threshold,
             seed=seed,
             tangent_dimension=self._physical_dimension,
+            deviation_vectors=deviation_vectors,
         )
 
         if return_history:
@@ -5019,6 +5102,7 @@ class DiscreteDynamicalSystem:
         seed: int = 13121989,
         return_last_state: bool = False,
         tol: numeric_t | None = None,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> (
         float
         | NDArray[np.float64]
@@ -5080,6 +5164,10 @@ class DiscreteDynamicalSystem:
             computation. If None, no transient is discarded.
         seed : int, optional
             Seed used to initialize the deviation vectors. Default is 13121989.
+            Every call with the same seed uses the same initial deviation
+            vectors, so by default all the points of a grid of initial
+            conditions do. This can create patterns that do not belong to the
+            dynamics.
         return_last_state : bool, optional
             If True, also return the state of the system at the iteration where
             the computation stopped: `total_time`, or the iteration at which
@@ -5088,6 +5176,11 @@ class DiscreteDynamicalSystem:
             Deprecated name of `threshold`. Passing it emits a
             `DeprecationWarning`, and it will stop working in a future
             version. Use `threshold` instead.
+        deviation_vectors : numeric_like_t | None, optional
+            Initial deviation vectors, one per row, with shape `(k, d)`, where
+            `d` is the system dimension. They must be linearly independent.
+            They are normalized, but not orthogonalized. If given, `seed` has
+            no effect. If None, the vectors are random.
 
         Returns
         -------
@@ -5120,6 +5213,8 @@ class DiscreteDynamicalSystem:
             - If `k` is not in the interval `[2, system_dimension]`.
             - If `method` is not `"DET"`, `"QR"`, or `"QR_HH"`.
             - If `threshold` is negative.
+            - If `deviation_vectors` has the wrong shape or infinite or NaN
+              components, or if its vectors are linearly dependent.
         TypeError
             - If `u` is not a scalar or array-like numeric object.
             - If `parameters` is not a scalar or array-like numeric object.
@@ -5130,6 +5225,7 @@ class DiscreteDynamicalSystem:
             - If `seed` is not an integer.
             - If `k` is not an integer.
             - If `method` is not a string.
+            - If `deviation_vectors` is not numeric.
 
         Warns
         -----
@@ -5227,6 +5323,10 @@ class DiscreteDynamicalSystem:
         if not isinstance(seed, Integral):
             raise TypeError("seed must be an integer")
 
+        deviation_vectors = initial_deviation_vectors(
+            deviation_vectors, k, self._physical_dimension
+        )
+
         # Call underlying implementation
         result, u = gali_k(
             u,
@@ -5242,6 +5342,7 @@ class DiscreteDynamicalSystem:
             tol=threshold,
             seed=seed,
             tangent_dimension=self._physical_dimension,
+            deviation_vectors=deviation_vectors,
         )
 
         if return_history:

@@ -44,6 +44,7 @@ def lyapunov_exponents(
     seed: int = 13121989,
     method: str = "QR",
     qr_interval: int = 1,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the first `num_exponents` Lyapunov exponents of a continuous-time
@@ -96,6 +97,10 @@ def lyapunov_exponents(
         Number of accepted integration steps between successive QR
         reorthonormalizations. A reorthonormalization is also performed at the
         final integration time.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(neq, num_exponents)`.
+        They are orthonormalized before the first step.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -142,7 +147,10 @@ def lyapunov_exponents(
     uv[:neq] = u.copy()
 
     np.random.seed(seed)
-    uv[neq:] = -1.0 + 2.0 * np.random.rand(nt - neq)
+    if deviation_vectors is None:
+        uv[neq:] = -1.0 + 2.0 * np.random.rand(nt - neq)
+    else:
+        uv[neq:] = deviation_vectors.reshape(nt - neq)
     v = uv[neq:].reshape(neq, num_exponents)
     if method == "QR":
         v, _ = qr(v)
@@ -238,6 +246,7 @@ def maximum_lyapunov_exponent(
     sample_times: NDArray[np.float64] | None = None,
     seed: int = 13121989,
     qr_interval: int = 1,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the maximum Lyapunov exponent of a continuous-time dynamical system.
@@ -281,6 +290,9 @@ def maximum_lyapunov_exponent(
         Number of accepted integration steps between successive
         renormalizations of the deviation vector. A renormalization is also
         performed at the final integration time.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(neq, 1)`.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -326,7 +338,10 @@ def maximum_lyapunov_exponent(
     uv[:neq] = u.copy()
 
     np.random.seed(seed)
-    uv[neq:] = -1.0 + 2.0 * np.random.rand(nt - neq)
+    if deviation_vectors is None:
+        uv[neq:] = -1.0 + 2.0 * np.random.rand(nt - neq)
+    else:
+        uv[neq:] = deviation_vectors.reshape(nt - neq)
     norm = np.linalg.norm(uv[neq:])
     uv[neq:] /= norm
 
