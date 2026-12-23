@@ -91,6 +91,8 @@ from pynamicalsys.hamiltonian_systems.ldi import ldi_k_imp, ldi_k_sep
 
 from pynamicalsys.hamiltonian_systems.gali import gali_k_imp, gali_k_sep
 
+from pynamicalsys.hamiltonian_systems.fli import fli_imp, fli_sep
+
 from pynamicalsys.hamiltonian_systems.rte import (
     recurrence_time_entropy as recurrence_time_entropy_core,
 )
@@ -103,6 +105,8 @@ from pynamicalsys.common.validators import (
     validate_positive,
     validate_parameters,
     validate_clv_subspaces,
+    validate_norm,
+    initial_deviation_vector,
 )
 
 from pynamicalsys.continuous_time.validators import validate_sample_times
@@ -135,7 +139,7 @@ class HamiltonianSystem:
     The class provides symplectic fixed-step integration routines together with
     tools for trajectory generation and nonlinear-dynamics analysis, including
     Poincaré sections, Lyapunov exponents, covariant Lyapunov vectors (CLVs),
-    SALI, LDI, GALI, recurrence time entropy, and Hurst exponent estimation.
+    SALI, LDI, GALI, FLI, recurrence time entropy, and Hurst exponent estimation.
 
     Parameters
     ----------
@@ -176,7 +180,7 @@ class HamiltonianSystem:
     - Custom systems must be specified either as a separable system via
       `grad_T`/`grad_V` (with optional `hess_T`/`hess_V`), or as a general
       system via `eom`/`hess_H`, together with `degrees_of_freedom`.
-    - Lyapunov exponents, CLVs, SALI, LDI, and GALI require Hessian
+    - Lyapunov exponents, CLVs, SALI, LDI, GALI, and FLI require Hessian
       functions (`hess_T`/`hess_V` for separable systems).
     - Ensemble trajectory and reduced-map methods accept multiple initial
       conditions when supported by the corresponding wrapper.
@@ -2219,6 +2223,236 @@ class HamiltonianSystem:
                 tol=self.__tol,
                 max_iter=self.__max_iter,
                 integrator_traj_tan=self.__traj_tan_integrator_func,
+            )
+
+        if not return_history:
+            result = result[0]
+
+        if return_last_state:
+            return result, q_last, p_last
+
+        return result
+
+    def FLI(
+        self,
+        q: numeric_like_t,
+        p: numeric_like_t,
+        total_time: numeric_t,
+        parameters: numeric_like_t | None = None,
+        return_history: bool = False,
+        sample_times: Sequence[numeric_t] | NDArray[np.float64] | None = None,
+        norm: str = "euclidean",
+        deviation_vector: numeric_like_t | None = None,
+        log_base: numeric_t = np.e,
+        seed: int_t = 13121989,
+        return_last_state: bool = False,
+    ) -> (
+        NDArray[np.float64]
+        | tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]
+    ):
+        """
+        Compute the Fast Lyapunov Indicator (FLI).
+
+        The FLI is the logarithm of the growth of one deviation vector,
+        `log(||v(t)|| / ||v(0)||)`. It grows linearly with time in chaotic
+        motion and logarithmically in regular motion.
+
+        Parameters
+        ----------
+        q : numeric_like_t
+            Initial generalized coordinates. Must define a 1D array of shape
+            `(dof,)`.
+        p : numeric_like_t
+            Initial generalized momenta. Must define a 1D array of shape
+            `(dof,)` and have the same shape as `q`.
+        total_time : numeric_t
+            Total integration time.
+        parameters : numeric_like_t | None, optional
+            System parameters. If `None`, the parameters stored in the instance
+            are used.
+        return_history : bool, optional
+            If `True`, return the time evolution of the FLI.
+        sample_times : array-like | None, optional
+            Times in `(0, total_time]` at which the history is stored. Each time
+            is rounded to the nearest integration step, so that the step size
+            stays constant, and the first column of the history contains the
+            times actually stored. Requires `return_history=True`. If `None`,
+            the history is stored at every integration step.
+        norm : {"euclidean", "manhattan", "supremum"}, optional
+            Norm of the deviation vector. `"supremum"` is the largest absolute
+            component of the vector, not the largest value over time. Default
+            is `"euclidean"`.
+        deviation_vector : numeric_like_t | None, optional
+            Initial deviation vector of shape `(2 * dof,)`, with the components
+            along `q` first and those along `p` last. It must not be zero, and
+            only its direction matters. If `None`, a random direction is drawn
+            with `seed`.
+        log_base : numeric_t, optional
+            Base of the logarithm. Default is `np.e`.
+        seed : int_t, optional
+            Seed used to draw the deviation vector. It has no effect if
+            `deviation_vector` is given.
+        return_last_state : bool, optional
+            If `True`, also return the coordinates and momenta at the end of
+            the integration.
+
+        Returns
+        -------
+        NDArray[np.float64]
+            - If `return_history=True`, returns an array of shape `(N, 2)` with
+              columns `[time, FLI]`.
+            - If `return_history=False`, returns an array of shape `(2,)`
+              containing the final `[time, FLI]`.
+            - If `return_last_state=True`, returns a tuple
+              `(result, q_last, p_last)`, where `result` is as described above.
+
+        Raises
+        ------
+        ValueError
+            If the Hessian functions required by the integrator are missing.
+            If `q` and `p` do not have the same shape.
+            If `total_time` is not positive.
+            If `sample_times` contains values outside `(0, total_time]`.
+            If the number of parameters does not match the expected number.
+            If `norm` is not one of the available norms.
+            If `deviation_vector` has the wrong shape, is zero, or has infinite
+            or NaN components.
+            If `log_base` is not positive or is 1.
+            If `seed` is negative.
+        TypeError
+            If `total_time` or `log_base` is not a valid real number.
+            If `sample_times` cannot be converted to a 1D array of real numbers.
+            If `return_history` is not boolean.
+            If `norm` is not a string.
+            If `deviation_vector` is not numeric.
+            If `seed` is not an integer.
+
+        Warns
+        -----
+        UserWarning
+            If `sample_times` is passed without `return_history=True`. It is
+            ignored.
+
+        Notes
+        -----
+        - The FLI depends on the direction of the initial deviation vector.
+          With the default `seed`, every initial condition uses the same one.
+          On a grid of initial conditions, a single vector can create patterns
+          that do not belong to the dynamics. The normalized gradient of the
+          Hamiltonian reduces them (Barrio, Borczyk, and Breiter, 2009). The
+          largest FLI over the vectors of an orthonormal basis reduces the
+          dependence on the initial vector (Lega, Guzzo, and Froeschlé, 2016).
+        - The FLI is also defined with the supremum over time, which reduces its
+          oscillations. Apply `np.maximum.accumulate` to the FLI column of the
+          full history to obtain it.
+
+        References
+        ----------
+        [1] C. Froeschlé, E. Lega, and R. Gonczi, "Fast Lyapunov indicators.
+            Application to asteroidal motion", Celest. Mech. Dyn. Astron. 67,
+            41-62 (1997).
+        [2] C. Froeschlé and E. Lega, "On the structure of symplectic mappings.
+            The fast Lyapunov indicator: a very sensitive tool", Celest. Mech.
+            Dyn. Astron. 78, 167-195 (2000).
+        [3] E. Lega, M. Guzzo, and C. Froeschlé, "Theory and applications of the
+            fast Lyapunov indicator (FLI) method", Lect. Notes Phys. 915, 35-54
+            (2016).
+        [4] R. Barrio, W. Borczyk, and S. Breiter, "Spurious structures in chaos
+            indicators maps", Chaos Solitons Fractals 40, 1697-1714 (2009).
+
+        Examples
+        --------
+        >>> from pynamicalsys import HamiltonianSystem
+        >>> hs = HamiltonianSystem(model="henon heiles")
+        >>> time, fli = hs.FLI([0.0, 0.1], [0.3, 0.0], 1000.0)
+        """
+        if self.__integrator in ["vv2", "svy4"] and (
+            self.__hess_T is None or self.__hess_V is None
+        ):
+            raise ValueError(
+                "Hessian functions are required to compute FLI when using either "
+                "the velocity-Verlet or the Yoshida integrators"
+            )
+
+        q = validate_initial_conditions(
+            q, self.__degrees_of_freedom, allow_ensemble=False
+        )
+        p = validate_initial_conditions(
+            p, self.__degrees_of_freedom, allow_ensemble=False
+        )
+
+        if q.shape != p.shape:
+            raise ValueError("q and p must have the same shape")
+
+        validate_positive(total_time, "total_time", Real)
+        total_time = np.float64(total_time)
+
+        if parameters is None and self.__parameters is not None:
+            parameters = self.__parameters
+        else:
+            parameters = validate_parameters(parameters, self.__number_of_parameters)
+
+        if not isinstance(return_history, bool):
+            raise TypeError("return_history must be a boolean")
+
+        norm_id = validate_norm(norm)
+        v = initial_deviation_vector(
+            deviation_vector, seed, 2 * self.__degrees_of_freedom
+        )
+
+        validate_positive(log_base, "log_base", Real)
+        if log_base == 1:
+            raise ValueError("The logarithm function is not defined with base 1.")
+        log_base = np.float64(log_base)
+
+        sample_steps = None
+        if sample_times is not None:
+            if not return_history:
+                warnings.warn(
+                    "sample_times has no effect without return_history=True "
+                    "and is ignored.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            else:
+                sample_steps = self.__sample_times_to_steps(sample_times, total_time)
+
+        if self.__integrator in ["vv2", "svy4"]:
+            result, q_last, p_last = fli_sep(
+                q=q,
+                p=p,
+                total_time=total_time,
+                time_step=self.__time_step,
+                parameters=parameters,
+                grad_T=self.__system_func_1,
+                grad_V=self.__system_func_2,
+                hess_T=self.__system_func_3,
+                hess_V=self.__system_func_4,
+                v=v,
+                norm_id=norm_id,
+                return_history=return_history,
+                integrator_traj_tan=self.__traj_tan_integrator_func,
+                sample_steps=sample_steps,
+                log_base=log_base,
+            )
+
+        else:
+            result, q_last, p_last = fli_imp(
+                q=q,
+                p=p,
+                total_time=total_time,
+                time_step=self.__time_step,
+                parameters=parameters,
+                eom=self.__system_func_1,
+                hess_H=self.__system_func_2,
+                v=v,
+                norm_id=norm_id,
+                return_history=return_history,
+                tol=self.__tol,
+                max_iter=self.__max_iter,
+                integrator_traj_tan=self.__traj_tan_integrator_func,
+                sample_steps=sample_steps,
+                log_base=log_base,
             )
 
         if not return_history:
