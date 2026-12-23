@@ -37,6 +37,7 @@ def ldi_k(
     transient_time: int_t | None = None,
     seed: int = 13121989,
     tangent_dimension: Optional[int_t] = None,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute the Linear Dependence Index (LDI_k) for a discrete dynamical system.
@@ -76,6 +77,9 @@ def ldi_k(
     tangent_dimension : Optional[int_t], optional
         Number of leading coordinates that can be perturbed. The deviation
         vectors start with zeros in the other ones. If None, all `neq`.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(tangent_dimension, k)`.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -104,11 +108,14 @@ def ldi_k(
     num_samples = len(sample_times) if sample_times is not None else 0
     neq = len(u)
 
-    # Generate random orthonormal deviation vectors
+    # Random orthonormal deviation vectors, unless they are given
     num_rows = neq if tangent_dimension is None else tangent_dimension
-    v = np.random.rand(num_rows, k)
-    v, _ = qr(v)
-    v = pad_rows(v, neq)
+    if deviation_vectors is None:
+        v = np.random.rand(num_rows, k)
+        v, _ = qr(v)
+        v = pad_rows(v, neq)
+    else:
+        v = pad_rows(deviation_vectors, neq)
 
     sample_size = total_time - (transient_time if transient_time is not None else 0)
     if transient_time is not None:

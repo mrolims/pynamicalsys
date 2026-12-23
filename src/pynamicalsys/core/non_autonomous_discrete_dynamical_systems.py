@@ -354,6 +354,7 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
         log_base: numeric_t = np.e,
         return_last_state: bool = False,
         seed: int_t = 13121989,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> (
         float
         | NDArray[np.float64]
@@ -381,6 +382,7 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
             log_base=log_base,
             return_last_state=return_last_state,
             seed=seed,
+            deviation_vectors=deviation_vectors,
         )
         return self.__strip_last_state(result, return_last_state)
 
@@ -396,6 +398,7 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
         log_base: numeric_t = np.e,
         return_points: bool = False,
         seed: int_t = 13121989,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> NDArray[np.float64] | tuple[NDArray[np.float64], NDArray[np.float64]]:
         """
         Compute finite-time Lyapunov exponents along a trajectory.
@@ -416,6 +419,7 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
             log_base=log_base,
             return_points=return_points,
             seed=seed,
+            deviation_vectors=deviation_vectors,
         )
         if return_points:
             exponents, points = result
@@ -500,6 +504,7 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
         transient_time: int_t | None = None,
         seed: int_t = 13121989,
         return_last_state: bool = False,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> (
         float
         | NDArray[np.float64]
@@ -523,6 +528,7 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
             transient_time=transient_time,
             seed=seed,
             return_last_state=return_last_state,
+            deviation_vectors=deviation_vectors,
         )
         return self.__strip_last_state(result, return_last_state)
 
@@ -538,6 +544,7 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
         transient_time: int_t | None = None,
         seed: int_t = 13121989,
         return_last_state: bool = False,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> (
         float
         | NDArray[np.float64]
@@ -562,6 +569,7 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
             transient_time=transient_time,
             seed=seed,
             return_last_state=return_last_state,
+            deviation_vectors=deviation_vectors,
         )
         return self.__strip_last_state(result, return_last_state)
 
@@ -578,6 +586,7 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
         transient_time: int_t | None = None,
         seed: int_t = 13121989,
         return_last_state: bool = False,
+        deviation_vectors: numeric_like_t | None = None,
     ) -> (
         float
         | NDArray[np.float64]
@@ -603,6 +612,7 @@ class NonAutonomousDiscreteDynamicalSystem(DiscreteDynamicalSystem):
             transient_time=transient_time,
             seed=seed,
             return_last_state=return_last_state,
+            deviation_vectors=deviation_vectors,
         )
         return self.__strip_last_state(result, return_last_state)
 

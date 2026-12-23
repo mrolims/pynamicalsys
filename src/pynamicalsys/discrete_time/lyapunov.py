@@ -361,6 +361,7 @@ def lyapunov_qr(
     log_base: numeric_t = np.e,
     seed: int_t = 13121989,
     tangent_dimension: Optional[int_t] = None,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> Tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute Lyapunov exponents of a discrete dynamical system using QR
@@ -406,6 +407,10 @@ def lyapunov_qr(
     tangent_dimension : Optional[int_t], optional
         Number of leading coordinates that can be perturbed. The deviation
         vectors start with zeros in the other ones. If None, all `neq`.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(tangent_dimension, num_exponents)`.
+        They are orthonormalized before the first iteration.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -444,7 +449,10 @@ def lyapunov_qr(
     log_den = np.log(log_base)
 
     num_rows = neq if tangent_dimension is None else tangent_dimension
-    v = np.ascontiguousarray(np.random.rand(num_rows, num_exponents))
+    if deviation_vectors is None:
+        v = np.ascontiguousarray(np.random.rand(num_rows, num_exponents))
+    else:
+        v = deviation_vectors
     v, _ = qr(v)
     v = pad_rows(v, neq)
     exponents = np.zeros(num_exponents, dtype=np.float64)
@@ -524,6 +532,7 @@ def finite_time_lyapunov(
     return_points: bool = False,
     seed: int_t = 13121989,
     tangent_dimension: Optional[int_t] = None,
+    deviation_vectors: NDArray[np.float64] | None = None,
 ) -> NDArray[np.float64] | Tuple[NDArray[np.float64], NDArray[np.float64]]:
     """
     Compute finite-time Lyapunov exponents for a discrete dynamical system.
@@ -571,6 +580,11 @@ def finite_time_lyapunov(
     tangent_dimension : Optional[int_t], optional
         Number of leading coordinates that can be perturbed. The deviation
         vectors start with zeros in the other ones. If None, all `neq`.
+    deviation_vectors : NDArray[np.float64] | None, optional
+        Initial deviation vectors, one per column, of shape `(tangent_dimension, num_exponents)`.
+        They are orthonormalized before the first iteration.
+        The `"ER"` method does not use them.
+        If None, they are drawn with `seed`.
 
     Returns
     -------
@@ -645,6 +659,7 @@ def finite_time_lyapunov(
             log_base=log_base,
             seed=seed,
             tangent_dimension=tangent_dimension,
+            deviation_vectors=deviation_vectors,
         )
     elif num_exponents == 1:
         history, _ = maximum_lyapunov_er(
