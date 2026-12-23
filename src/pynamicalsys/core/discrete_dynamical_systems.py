@@ -97,6 +97,7 @@ from pynamicalsys.discrete_time.sali import sali
 from pynamicalsys.discrete_time.ldi import ldi_k
 from pynamicalsys.discrete_time.gali import gali_k
 from pynamicalsys.discrete_time.fli import fli
+from pynamicalsys.discrete_time.megno import megno
 from pynamicalsys.discrete_time.clv import compute_clvs, clv_angles
 from pynamicalsys.discrete_time.birkhoff import (
     default_observable,
@@ -261,7 +262,7 @@ class DiscreteDynamicalSystem:
 
     The class provides tools for orbit generation and nonlinear-dynamics
     analysis, including bifurcation diagrams, Lyapunov exponents, covariant
-    Lyapunov vectors (CLVs), SALI, LDI, GALI, FLI, recurrence-based diagnostics,
+    Lyapunov vectors (CLVs), SALI, LDI, GALI, FLI, MEGNO, recurrence-based diagnostics,
     Hurst exponent estimation, periodic orbits, invariant manifolds, transport,
     escape analysis, rotation numbers, weighted Birkhoff averages, and related
     discrete-time observables.
@@ -290,7 +291,7 @@ class DiscreteDynamicalSystem:
     - A system can be created either from a built-in model or from a custom
       mapping, but not both at the same time.
     - The Jacobian is optional for orbit-level computations, but it is required
-      for Lyapunov exponents, CLVs, SALI, LDI, GALI, FLI, and other tangent-space
+      for Lyapunov exponents, CLVs, SALI, LDI, GALI, FLI, MEGNO, and other tangent-space
       diagnostics.
     - A backward mapping is only needed for analyses that explicitly require
       inverse iteration, such as certain manifold computations.
@@ -5461,6 +5462,199 @@ class DiscreteDynamicalSystem:
 
         if not return_history:
             result = float(result[0])
+
+        if return_last_state:
+            return result, u
+        return result
+
+    def MEGNO(
+        self,
+        u: numeric_like_t,
+        total_time: int_t,
+        parameters: numeric_like_t | None = None,
+        return_history: bool = False,
+        sample_times: Sequence[int_t] | NDArray[np.integer] | None = None,
+        transient_time: int_t | None = None,
+        norm: str = "euclidean",
+        deviation_vector: numeric_like_t | None = None,
+        seed: int_t = 13121989,
+        return_last_state: bool = False,
+    ) -> NDArray[np.float64] | Tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """
+        Compute the Mean Exponential Growth factor of Nearby Orbits (MEGNO) for
+        a discrete dynamical system.
+
+        MEGNO is an average of the growth rate of one deviation vector that
+        gives more weight to later times. Its time average tends to 2 for
+        quasiperiodic trajectories and grows linearly with time for chaotic
+        ones.
+
+        Parameters
+        ----------
+        u : numeric_like_t
+            Initial condition of shape `(d,)`, where `d` is the system dimension.
+        total_time : int_t
+            Total number of iterations, counted from the initial condition, so
+            it includes `transient_time`.
+        parameters : numeric_like_t | None, optional
+            System parameters passed to the mapping function. If None, the
+            parameters stored in the system are used.
+        return_history : bool, optional
+            If True, return MEGNO after each sampled iteration. Otherwise,
+            return only the final values. Default is False.
+        sample_times : Sequence[int_t] | NDArray[np.integer] | None, optional
+            Iterations in `(transient_time, total_time]` at which MEGNO is
+            recorded when `return_history=True`. They are counted from the
+            initial condition, like `total_time`, and are sorted with duplicates
+            removed. If None and `return_history=True`, MEGNO is recorded at
+            every iteration after the transient.
+        transient_time : int_t | None, optional
+            Number of initial iterations to discard before evolving the
+            deviation vector. If None, no transient is discarded.
+        norm : {"euclidean", "manhattan", "supremum"}, optional
+            Norm of the deviation vector. `"supremum"` is the largest absolute
+            component of the vector, not the largest value over time. Default
+            is `"euclidean"`.
+        deviation_vector : numeric_like_t | None, optional
+            Initial deviation vector of shape `(d,)`. It must not be zero, and
+            only its direction matters. If None, a random direction is drawn
+            with `seed`.
+        seed : int_t, optional
+            Seed used to draw the deviation vector. It has no effect if
+            `deviation_vector` is given. Default is 13121989.
+        return_last_state : bool, optional
+            If True, also return the state of the system at `total_time`.
+
+        Returns
+        -------
+        NDArray[np.float64] or tuple
+            - If `return_history=False`, returns the array `[Y, mean_Y]` with
+              the final MEGNO and its time average.
+            - If `return_history=True`, returns a 2D array whose columns are
+              `Y` and `mean_Y`, with one row per sampled iteration. Without
+              `sample_times`, it has `total_time - transient_time` rows and row
+              `i` corresponds to iteration `transient_time + i + 1`. With
+              `sample_times`, row `i` corresponds to the `i`-th sample time
+              after sorting and removing duplicates.
+            - If `return_last_state=True`, returns `(result, final_state)`,
+              where `result` is as described above.
+
+        Raises
+        ------
+        ValueError
+            - If `u` is not compatible with the system dimension.
+            - If `parameters` does not match the expected number of parameters.
+            - If `total_time` is negative.
+            - If `transient_time` is invalid.
+            - If `sample_times` is not a 1D array of integers, or contains values
+              outside `(transient_time, total_time]`.
+            - If `norm` is not one of the available norms.
+            - If `deviation_vector` has the wrong shape, is zero, or has
+              infinite or NaN components.
+            - If `seed` is negative.
+        TypeError
+            - If `u` or `parameters` is not a scalar or array-like numeric object.
+            - If `total_time`, `transient_time`, or `seed` is not an integer.
+            - If `norm` is not a string.
+            - If `deviation_vector` is not numeric.
+
+        Warns
+        -----
+        UserWarning
+            If `sample_times` is passed without `return_history=True`. It is
+            ignored.
+
+        Notes
+        -----
+        - With `g_k = ||v(k)|| / ||v(k - 1)||`, where `v` is the deviation
+          vector and `k` counts from the end of the transient,
+
+              Y(n) = (2 / n) * sum_{k=1}^{n} k * log(g_k),
+              mean_Y(n) = (1 / n) * sum_{k=1}^{n} Y(k).
+
+        - For quasiperiodic trajectories of conservative maps, `Y` oscillates
+          around 2 and `mean_Y` tends to 2. For chaotic trajectories with
+          largest Lyapunov exponent `l`, `Y` grows as `l * n` and `mean_Y` as
+          `l * n / 2`.
+        - If the deviation vector stays bounded, as in a rotation, `mean_Y`
+          tends to 0. If it shrinks exponentially, as on an attracting periodic
+          orbit, both values decrease linearly.
+        - If the deviation vector becomes exactly zero, as on a superstable
+          orbit, both are `-inf`.
+
+        References
+        ----------
+        [1] P. M. Cincotta and C. Simó, "Simple tools to study global dynamics
+            in non-axisymmetric galactic potentials - I", Astron. Astrophys.
+            Suppl. Ser. 147, 205-228 (2000).
+        [2] P. M. Cincotta and C. M. Giordano, "Theory and applications of the
+            Mean Exponential Growth Factor of Nearby Orbits (MEGNO) method",
+            Lect. Notes Phys. 915, 93-128 (2016).
+
+        Examples
+        --------
+        >>> from pynamicalsys import DiscreteDynamicalSystem as dds
+        >>> ds = dds(model="standard map")
+        >>> ds.set_parameters(1.5)
+        >>> u0 = [0.05, 0.05]
+        >>> megno, mean_megno = ds.MEGNO(u0, 1000)
+        """
+
+        u = validate_initial_conditions(
+            u, self.__system_dimension, allow_ensemble=False
+        )
+
+        if parameters is None and self.__parameters is not None:
+            parameters = self.__parameters
+        parameters = validate_parameters(parameters, self.__number_of_parameters)
+
+        validate_non_negative(total_time, "total_time", Integral)
+        validate_transient_time(transient_time, total_time, Integral)
+
+        sample_times_arr: NDArray[np.int64] | None = None
+        if sample_times is not None and not return_history:
+            warnings.warn(
+                "sample_times has no effect without return_history=True "
+                "and is ignored.",
+                UserWarning,
+                stacklevel=2,
+            )
+
+        if return_history:
+            if sample_times is not None:
+                sample_times_arr = self.__sample_times_after_transient(
+                    sample_times, transient_time, total_time
+                )
+            else:
+                sample_size = total_time - (
+                    transient_time if transient_time is not None else 0
+                )
+                sample_times_arr = np.arange(1, sample_size + 1, dtype=np.int64)
+
+        norm_id = validate_norm(norm)
+
+        # Coordinates that are not physical, such as the time of a
+        # non-autonomous map, are never perturbed.
+        v = np.zeros(self.__system_dimension, dtype=np.float64)
+        v[: self._physical_dimension] = initial_deviation_vector(
+            deviation_vector, seed, self._physical_dimension
+        )
+
+        result, u = megno(
+            u,
+            parameters,
+            total_time,
+            self.__mapping,
+            self.__jacobian,
+            v,
+            norm_id,
+            sample_times_arr,
+            return_history=return_history,
+            transient_time=transient_time,
+        )
+
+        if not return_history:
+            result = result[0]
 
         if return_last_state:
             return result, u
