@@ -288,3 +288,6 @@ Numerical options
 
 ``seed``
     Initializes the random deviation vectors of the ``"QR"`` and ``"QR_HH"`` methods, at the start of the calculation and, for ``finite_time_lyapunov``, of the first window. It defaults to ``13121989``. The ``"ER"`` method and one-dimensional maps do not use it. For a sufficiently long calculation, the exponents should not depend materially on it.
+
+``deviation_vectors``
+    Initial deviation vectors, one per row, with shape ``(num_exponents, d)``. They must be linearly independent, and they are orthonormalized starting from the first one. With ``num_exponents=1`` a single vector is enough. When they are given, ``seed`` is not used. The ``"ER"`` method does not accept them.

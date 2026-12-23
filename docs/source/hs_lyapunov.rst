@@ -169,6 +169,9 @@ Numerical options
 ``seed``
     Initializes the deviation vectors. For a converged calculation the estimated exponents should not depend materially on this initial orientation.
 
+``deviation_vectors``
+    Initial deviation vectors, one per row, with shape ``(num_exponents, 2 * dof)``. They must be linearly independent, and they are orthonormalized starting from the first one. With ``num_exponents=1`` a single vector is enough. The components along the coordinates come first and those along the momenta last. When they are given, ``seed`` is not used.
+
 ``return_last_state``
     With ``return_last_state=True``, the method also returns the coordinates and momenta at the final integration time, as ``(result, q_last, p_last)``. A subsequent calculation can then continue the orbit from where the previous one ended.
 
