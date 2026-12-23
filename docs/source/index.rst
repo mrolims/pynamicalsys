@@ -83,8 +83,8 @@ What you can explore
    and stroboscopic maps.
 
 **Regular and chaotic motion**
-   Compute Lyapunov exponents, covariant Lyapunov vectors, and alignment and
-   linear-dependence indicators. For discrete maps, weighted Birkhoff averages
+   Compute Lyapunov exponents, covariant Lyapunov vectors, alignment and
+   linear-dependence indicators, and the Fast Lyapunov Indicator. For discrete maps, weighted Birkhoff averages
    provide another way to investigate the dynamics.
 
 **Recurrence, transport, and escape**
